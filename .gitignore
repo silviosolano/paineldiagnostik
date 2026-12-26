@@ -1,0 +1,5 @@
+config.ini
+dados/
+venv/
+__pycache__/
+prototipo/
