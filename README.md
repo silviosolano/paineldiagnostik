@@ -1,7 +1,7 @@
 # Portal Diagnostik
 
 Painel web de faturamento, feito para funcionar em paralelo ao Power BI e substituí-lo no futuro.
-**Todos os dados deste repositório são fictícios.**
+**Todos os dados deste repositório são fictícios.** Protótipo: https://silviosolano.github.io/paineldiagnostik/
 
 ## Etapa 1: protótipo
 
@@ -23,6 +23,10 @@ Isso cria a pasta `prototipo/`. Abra o `index.html` dela no navegador.
 | `montar_prototipo.py` | junta tudo numa versão que abre sem servidor | `montar.py` |
 
 Para experimentar: troque `--marca:#14558f` por outra cor em `site/estilo.css`, rode o comando de novo e recarregue a página.
+
+A cada mudança no ramo `main`, `.github/workflows/publicar.yml` monta e publica o protótipo no GitHub Pages.
+
+Este repositório é público: consultas ao banco, senhas e dados reais nunca entram aqui.
 
 ## Próximas etapas
 
