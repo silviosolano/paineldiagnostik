@@ -170,7 +170,7 @@ function producao(F) {
   const r = resumo(L), m = resumo(M), prev = x => div(x, m.d) * diasDoMes(), nomeMes = mes(hoje);
   const exs = agrupar(T, L, 'exame', v), porDia = agrupar(T, L, 'data', v).sort((a, b) => a.k < b.k ? -1 : 1), exDia = new Map;
   for (const i of L) {const k = dias[data[i]]; if (!exDia.has(k)) exDia.set(k, []); exDia.get(k).push(i)}
-  $('selecao').innerHTML = `Período: ${extenso(de)} a ${extenso(ate)}${r.n ? '' : ', sem atendimentos'}`;
+  $('selecao').innerHTML = `Período: ${de.slice(0, 7) == ate.slice(0, 7) ? de.slice(8) : de.slice(0, 4) == ate.slice(0, 4) ? extenso(de).slice(0, -8) : extenso(de)} a ${extenso(ate)}${r.n ? '' : ', sem atendimentos'}`;
   return `<div class="topo">
 ${bloco('dinheiro', 'Valores', [['Valor Total', rs(r.t, 2)], ['Valor Convênio', rs(r.conv, 2)], ['Valor Particular', rs(r.part, 2)]])}
 ${bloco('media', 'Médias', [['Média Valor Total', rs(div(r.t, r.d), 2)], ['Média Valor Convênio', rs(div(r.conv, r.d), 2)], ['Média Valor Particular', rs(div(r.part, r.d), 2)]])}
@@ -240,9 +240,18 @@ function filtros(pag) {
   $('filtros').innerHTML = (pag == 'producao'
     ? data('de', 'De') + data('ate', 'Até') + lista('unidade', 'local', 'Local', local) + lista('tipo', 'tipo', 'Tipo')
     : varios('envio', 'calendario', 'Mês de Envio', [['nao', 'Não enviado'], ...meses.map(m => [m, `${mes(m)} de ${m.slice(0, 4)}`])]) + lista('unidade', 'local', 'Local', local) + varios('faturado', 'status', 'Status', [['1', 'Faturado'], ['0', 'Não faturado']])) +
-    lista('convenio', 'convenio', 'Convênio') + lista('exame', 'exame', 'Exame') + lista('procedimento', 'procedimento', 'Procedimento') + pac + `<button type="button" id="limpar">${ic('limpar')}Limpar</button>`;
+    lista('convenio', 'convenio', 'Convênio') + lista('exame', 'exame', 'Exame') + lista('procedimento', 'procedimento', 'Procedimento') + pac + `<button type="button" id="mais"></button><button type="button" id="limpar">${ic('limpar')}Limpar</button>`;
 }
-function conteudo() {$('dica').hidden = true; const p = qual(); $('pagina').innerHTML = PAG[p][1](S[p]); desenhar()}
+function maisFiltros() { // no celular, só os dois primeiros filtros ficam à vista; o botão conta os outros em uso
+  const F = S[qual()], aberto = $('filtros').classList.contains('aberto'), escondidos = [...$('filtros').querySelectorAll('.abre, #f-paciente')].filter(b => ![...$('filtros').children].slice(0, 2).some(c => c.contains(b)));
+  const n = escondidos.filter(b => F[b.id.slice(2)].length).length;
+  $('mais').textContent = aberto ? 'Menos filtros' : `Mais filtros${n ? ` (${n})` : ''}`;
+  $('mais').classList.toggle('on', !aberto && n > 0); $('mais').setAttribute('aria-expanded', aberto);
+}
+function conteudo() {
+  $('dica').hidden = true; const p = qual(); $('pagina').innerHTML = PAG[p][1](S[p]); desenhar(); maisFiltros();
+  const m = document.querySelector('.mm')?.parentNode; if (m) m.scrollLeft = m.scrollWidth; // se os meses não couberem, começa pelos mais recentes
+}
 function mostrar(foco) {
   const p = qual();
   $('menu').innerHTML = Object.entries(PAG).map(([k, x]) => `<a href="#${k}"${k == p ? ' aria-current="page"' : ''}>${ic(k)}${x[0]}</a>`).join('') + (/^https:/.test(animati) ? `<a class="fora" href="${e(animati)}" target="_blank" rel="noopener">${ic('link')}Animati</a>` : '') +
@@ -342,6 +351,7 @@ function abrir(b) {
 $('filtros').onclick = x => {
   const b = x.target.closest('button');
   if (!b) return;
+  if (b.id == 'mais') {$('filtros').classList.toggle('aberto'); maisFiltros()}
   if (b.id == 'limpar') {const p = qual(); S[p] = limpos[p](); mostrar('#limpar')}
   if (b.dataset.cal) {const c = b.parentNode.querySelector('.nativo'); try {c.showPicker()} catch {c.previousElementSibling.previousElementSibling.focus()}}
   if (b.dataset.zera) {const k = b.dataset.zera, F = S[qual()]; F[k] = []; F.p = 1; for (const c of b.parentNode.querySelectorAll('[type=checkbox]')) c.checked = false; rotular(k); conteudo()}
