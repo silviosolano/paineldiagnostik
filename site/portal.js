@@ -28,10 +28,21 @@ const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONE[n
 let D, hoje, S, animati = '', usuario = ''; // dados, dia da última atualização, filtros de cada página endereço do Animati e quem entrou
 const PAG = {producao: ['Produção', producao], faturamento: ['Faturamento', faturamento]};
 const limpos = {
-  producao: () => ({periodo: 'mes', de: '', ate: '', unidade: [], tipo: [], convenio: [], exame: [], procedimento: [], paciente: '', ord: 'data', cresce: false, p: 1}),
+  producao: () => ({de: '', ate: '', unidade: [], tipo: [], convenio: [], exame: [], procedimento: [], paciente: '', ord: 'data', cresce: false, p: 1}),
   faturamento: () => ({envio: [], unidade: [], convenio: [], exame: [], procedimento: [], faturado: [], paciente: '', ord: 'envio', cresce: false, p: 1})};
 S = {producao: limpos.producao(), faturamento: limpos.faturamento()};
 const qual = () => location.hash == '#faturamento' ? 'faturamento' : 'producao';
+
+/* período da Produção: vazio quer dizer o padrão, do dia 1º do mês até ontem */
+const padrao = () => {const fim = dia(hoje, -1); return {de: fim.slice(0, 8) + '01', ate: fim}}; // no dia 1º, é o mês anterior inteiro
+const periodo = F => ({de: F.de || padrao().de, ate: F.ate || padrao().ate});
+const curta = d => `${d.slice(8)} ${mes(d).slice(0, 3)} ${d.slice(0, 4)}`, extenso = d => `${d.slice(8)} de ${mes(d)} de ${d.slice(0, 4)}`;
+function lerData(t) { // "03092026", "030926" ou "03/09/2026" viram "2026-09-03"; data que não existe vira ''
+  const n = t.replace(/\D/g, ''), a = n.length == 6 ? '20' + n.slice(4) : n.slice(4), d = `${a}-${n.slice(2, 4)}-${n.slice(0, 2)}`;
+  if (n.length != 6 && n.length != 8 || a < '2000' || a > '2099') return '';
+  const x = new Date(d + 'T12:00Z');
+  return !isNaN(x) && x.toISOString().slice(0, 10) == d ? d : '';
+}
 
 /* contas */
 function linhas(T, F, campos) { // números das linhas que passam nos filtros da página
@@ -136,9 +147,9 @@ async function baixar(formato, botao) {
 function producao(F) {
   const T = D.producao, {valor, data, numero_paciente: pac, exame} = T.col, dias = T.dic.data, v = i => valor[i];
   const base = linhas(T, F, ['unidade', 'tipo', 'convenio', 'exame', 'procedimento']);
-  // "Mês atual" vai até ontem, porque o dia de hoje ainda está incompleto; no dia 1º, mostra o próprio dia.
+  // As previsões usam o mês atual até ontem, porque o dia de hoje ainda está incompleto; no dia 1º, o próprio dia.
   const ini = hoje.slice(0, 8) + '01', fim = hoje == ini ? hoje : dia(hoje, -1);
-  const de = F.periodo == 'mes' ? ini : F.de || dias[0], ate = F.periodo == 'mes' ? fim : F.ate || dias.at(-1);
+  const {de, ate} = periodo(F);
   const entre = (a, b) => {const ok = dias.map(d => d >= a && d <= b); return base.filter(i => ok[data[i]])};
   const L = entre(de, ate), M = entre(ini, fim);
   const resumo = L => {
@@ -148,7 +159,7 @@ function producao(F) {
   const r = resumo(L), m = resumo(M), prev = x => div(x, m.d) * diasDoMes(), nomeMes = mes(hoje);
   const exs = agrupar(T, L, 'exame', v), porDia = agrupar(T, L, 'data', v).sort((a, b) => a.k < b.k ? -1 : 1), exDia = new Map;
   for (const i of L) {const k = dias[data[i]]; if (!exDia.has(k)) exDia.set(k, []); exDia.get(k).push(i)}
-  $('selecao').innerHTML = `Período: ${r.n ? `${dc(porDia[0].k)} - ${dc(porDia.at(-1).k)}` : 'sem atendimentos'}`;
+  $('selecao').innerHTML = `Período: ${extenso(de)} a ${extenso(ate)}${r.n ? '' : ', sem atendimentos'}`;
   return `<div class="topo">
 ${bloco('dinheiro', 'Valores', [['Valor Total', rs(r.t, 2)], ['Valor Convênio', rs(r.conv, 2)], ['Valor Particular', rs(r.part, 2)]])}
 ${bloco('media', 'Médias', [['Média Valor Total', rs(div(r.t, r.d), 2)], ['Média Valor Convênio', rs(div(r.conv, r.d), 2)], ['Média Valor Particular', rs(div(r.part, r.d), 2)]])}
@@ -208,13 +219,15 @@ function fechar(menos) {
 function filtros(pag) {
   const T = D[pag], F = S[pag], ord = l => [...l].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const cx = (k, icone, n, c) => `<label for="f-${k}">${ic(icone)}${n}${c}</label>`;
-  const sel = (k, icone, n, l, padrao = '') => cx(k, icone, n, `<select id="f-${k}" data-f="${k}"${F[k] !== padrao ? ' class="on"' : ''}>${l.map(([v, t]) => `<option value="${e(v)}"${F[k] === v ? ' selected' : ''}>${e(t)}</option>`).join('')}</select>`);
   const lista = (k, icone, n, nome = x => x) => varios(k, icone, n, ord(T.dic[k]).map(x => [x, nome(x)]));
-  const data = (k, n, v) => cx(k, 'calendario', n, `<input type="date" id="f-${k}" data-f="${k}" value="${F[k] || v}" min="${T.dic.data[0]}" max="${T.dic.data.at(-1)}">`);
+  const data = (k, n) => {
+    const d = periodo(F)[k];
+    return `<div class="campo"><label class="rot" for="f-${k}">${ic('calendario')}${n}</label><input class="dia${F[k] ? ' on' : ''}" id="f-${k}" data-dia="${k}" inputmode="numeric" autocomplete="off" placeholder="dd/mm/aaaa" title="Digite só os números, como 03092026" value="${curta(d)}"><button type="button" class="abrecal" data-cal="${k}" aria-label="Abrir calendário: ${n}">${ic('calendario')}</button><input type="date" class="nativo" data-nativo="${k}" value="${d}" tabindex="-1" aria-hidden="true"></div>`;
+  };
   const pac = cx('paciente', 'paciente', 'Paciente', `<input id="f-paciente" data-f="paciente" autocomplete="off" placeholder="Ex.: Ana, Bruno" title="Primeiro nome. Para mais de um, separe com vírgula." value="${e(F.paciente)}"${F.paciente ? ' class="on"' : ''}>`);
   const meses = pag == 'faturamento' ? [...new Set(T.dic.envio.map(d => d.slice(0, 7)))].reverse() : [];
   $('filtros').innerHTML = (pag == 'producao'
-    ? sel('periodo', 'calendario', 'Período', [['mes', 'Mês Atual'], ['livre', 'Personalizado']], 'mes') + (F.periodo == 'livre' ? data('de', 'De', T.dic.data[0]) + data('ate', 'Até', T.dic.data.at(-1)) : '') + lista('unidade', 'local', 'Local', local) + lista('tipo', 'tipo', 'Tipo')
+    ? data('de', 'De') + data('ate', 'Até') + lista('unidade', 'local', 'Local', local) + lista('tipo', 'tipo', 'Tipo')
     : varios('envio', 'calendario', 'Mês de Envio', [['nao', 'Não enviado'], ...meses.map(m => [m, `${mes(m)} de ${m.slice(0, 4)}`])]) + lista('unidade', 'local', 'Local', local) + varios('faturado', 'status', 'Status', [['1', 'Faturado'], ['0', 'Não faturado']])) +
     lista('convenio', 'convenio', 'Convênio') + lista('exame', 'exame', 'Exame') + lista('procedimento', 'procedimento', 'Procedimento') + pac + `<button type="button" id="limpar">${ic('limpar')}Limpar</button>`;
 }
@@ -266,12 +279,39 @@ function tema(escuro) {
 const escuro = () => document.documentElement.dataset.tema == 'escuro';
 $('tema').onclick = () => {tema(!escuro()); try {localStorage.setItem('tema', escuro() ? 'escuro' : '')} catch {}};
 tema(escuro());
+function marcar(k, d) { // muda uma ponta do período; a outra acompanha se ficar invertido
+  const F = S.producao, p = {...periodo(F), [k]: d}, pad = padrao();
+  if (p.de > p.ate) p[k == 'de' ? 'ate' : 'de'] = d;
+  if (p.de == periodo(F).de && p.ate == periodo(F).ate) return;
+  const igual = p.de == pad.de && p.ate == pad.ate;
+  F.de = igual ? '' : p.de; F.ate = igual ? '' : p.ate; F.p = 1;
+  conteudo();
+}
+function mostrarDatas() {
+  const p = periodo(S.producao);
+  for (const c of document.querySelectorAll('.dia')) {
+    const k = c.dataset.dia;
+    c.classList.toggle('on', S.producao[k] != ''); c.classList.remove('erro');
+    c.parentNode.querySelector('.nativo').value = p[k];
+    if (c != document.activeElement) c.value = curta(p[k]);
+  }
+}
+$('filtros').addEventListener('focusin', x => {if (x.target.dataset.dia) {x.target.value = dt(periodo(S.producao)[x.target.dataset.dia]); x.target.select()}});
+$('filtros').addEventListener('focusout', x => {const k = x.target.dataset.dia; if (k) {const d = lerData(x.target.value); if (d) marcar(k, d); x.target.value = curta(periodo(S.producao)[k]); setTimeout(mostrarDatas)}});
+$('filtros').addEventListener('keydown', x => {if (x.key == 'Enter' && x.target.dataset.dia) {x.preventDefault(); x.target.blur()}});
+function digitar(c) { // põe as barras sozinho; com a data completa, aplica e segue para o próximo campo
+  const n = c.value.replace(/\D/g, '').slice(0, 8);
+  if (c.selectionStart == c.value.length) c.value = [n.slice(0, 2), n.slice(2, 4), n.slice(4)].filter(x => x).join('/');
+  c.classList.toggle('erro', n.length == 8 && !lerData(n));
+  if (n.length < 8 || !lerData(n)) return;
+  if (c.dataset.dia == 'de') $('f-ate').focus(); else c.blur();
+}
 $('filtros').onsubmit = x => x.preventDefault();
 $('filtros').onchange = x => {
   const f = x.target.dataset.f, F = S[qual()];
+  if (x.target.dataset.nativo) {if (x.target.value) {marcar(x.target.dataset.nativo, x.target.value); mostrarDatas()} return}
   if (!f || f == 'paciente') return;
   F.p = 1;
-  if (x.target.type != 'checkbox') {F[f] = x.target.value; mostrar('#f-' + f); return}
   // a lista continua aberta, para marcar várias de uma vez
   F[f] = x.target.checked ? [...F[f], x.target.value] : F[f].filter(v => v != x.target.value);
   rotular(f); conteudo();
@@ -280,12 +320,14 @@ function rotular(f) {const F = S[qual()], b = $('f-' + f); b.textContent = escol
 const simples = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 let espera;
 $('filtros').oninput = x => {
+  if (x.target.dataset.dia) digitar(x.target);
   if (x.target.className == 'busca') {const q = simples(x.target.value); for (const l of x.target.nextElementSibling.children) l.hidden = !simples(l.textContent).includes(q)}
   if (x.target.id == 'f-paciente') {const F = S[qual()]; F.paciente = x.target.value; F.p = 1; clearTimeout(espera); espera = setTimeout(conteudo, 250)}};
 $('filtros').onclick = x => {
   const b = x.target.closest('button');
   if (!b) return;
   if (b.id == 'limpar') {const p = qual(); S[p] = limpos[p](); mostrar('#limpar')}
+  if (b.dataset.cal) {const c = b.parentNode.querySelector('.nativo'); try {c.showPicker()} catch {c.previousElementSibling.previousElementSibling.focus()}}
   if (b.dataset.zera) {const k = b.dataset.zera, F = S[qual()]; F[k] = []; F.p = 1; for (const c of b.parentNode.querySelectorAll('[type=checkbox]')) c.checked = false; rotular(k); conteudo()}
   if (b.classList.contains('abre')) {
     const l = b.nextElementSibling;
@@ -321,6 +363,6 @@ if (window.PREVIA) iniciar(PREVIA);
 else {
   carregar();
   // Os dados mudam a cada hora; quem deixa a aba aberta recebe os novos sem recarregar.
-  setInterval(() => {if (!document.hidden && document.activeElement?.id != 'f-paciente' && !document.querySelector('.lista:not([hidden])')) carregar()}, 5 * 60e3);
+  setInterval(() => {if (!document.hidden && !['f-paciente', 'f-de', 'f-ate'].includes(document.activeElement?.id) && !document.querySelector('.lista:not([hidden])')) carregar()}, 5 * 60e3);
 }
 }
