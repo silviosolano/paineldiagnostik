@@ -56,8 +56,9 @@ const diasDoMes = () => new Date(Date.UTC(+hoje.slice(0, 4), +hoje.slice(5, 7), 
 
 /* peças */
 const VAZIO = '<p class="vazio">Nada a mostrar com estes filtros.</p>';
-const quadro = (g, icone, t, c, sub = '') => `<section class="quadro ${g}"><h2>${ic(icone)}${t}</h2>${sub}${c}</section>`;
-const num = (t, v) => `<div class="num"><span>${t}</span><b>${v}</b></div>`;
+const quadro = (g, icone, t, c, sub = '', tom = '') => `<section class="quadro ${g}"${tom && ` style="--tom:${tom}"`}><h2>${ic(icone)}${t}</h2>${sub}${c}</section>`;
+// Um bloco de números: o primeiro grande, os outros em linhas embaixo.
+const bloco = (icone, t, [principal, ...resto], c = '') => `<section class="bloco ${c}"><h2>${ic(icone)}${t}</h2><p class="num"><span>${principal[0]}</span><b>${principal[1]}</b></p><dl>${resto.map(([n, v]) => `<div><dt>${n}</dt><dd>${v}</dd></div>`).join('')}</dl></section>`;
 const cartao = (icone, t, v, c = '') => `<div class="num ${c}">${ic(icone)}<span>${t}</span><b>${v}</b></div>`;
 const dica = (t, l) => e(`<b>${e(t)}</b>` + l.map(([n, v, c]) => `<div>${c ? `<i style="background:${c}"></i>` : ''}<span>${e(n)}</span><b>${e(v)}</b></div>`).join(''));
 // Um item de gráfico que, clicado, filtra a página, como no Power BI.
@@ -87,12 +88,12 @@ function desenhar() {
     const P = l.map((q, i) => [X(i), Y(q.v)]), d = P.slice(1).map((q, i) => (q[1] - P[i][1]) / (q[0] - P[i][0])), t = P.map((_, i) => !i ? d[0] || 0 : i == P.length - 1 ? d[i - 1] : d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]));
     const curva = P.slice(1).map((q, i) => {const a = P[i], h = (q[0] - a[0]) / 3; return `C${a[0] + h},${a[1] + t[i] * h} ${q[0] - h},${q[1] - t[i + 1] * h} ${q[0]},${q[1]}`}).join('');
     const cada = Math.max(1, Math.ceil(l.length * (grade ? 26 : 78) / (W - esq - dir))), linha = `M${P[0]}${curva}`;
-    let s = '';
-    if (grade) for (let v = 0; v <= teto * 1.001; v += passo) s += `<line x1="${esq - 6}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="#a9a9a9" stroke-dasharray="2 3"/><text class="eixo" x="${esq - 12}" y="${Y(v) + 4}" text-anchor="end">${rs(v)}</text>`;
-    s += `<path d="${linha}L${P.at(-1)[0]},${base}L${P[0][0]},${base}Z" fill="#62a1b7" opacity=".45"/><path d="${linha}" fill="none" stroke="#4c8ca3" stroke-width="2"/>`;
+    let s = `<linearGradient id="g-${caixa.dataset.area}" x2="0" y2="1"><stop stop-color="var(--azul)" stop-opacity=".55"/><stop offset="1" stop-color="var(--azul)" stop-opacity=".04"/></linearGradient>`;
+    if (grade) for (let v = 0; v <= teto * 1.001; v += passo) s += `<line x1="${esq - 6}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--linha)"/><text class="eixo" x="${esq - 12}" y="${Y(v) + 4}" text-anchor="end">${rs(v)}</text>`;
+    s += `<path d="${linha}L${P.at(-1)[0]},${base}L${P[0][0]},${base}Z" fill="url(#g-${caixa.dataset.area})"/><path d="${linha}" fill="none" stroke="var(--acao)" stroke-width="2.5"/>`;
     l.forEach((q, i) => {
       const mostra = (l.length - 1 - i) % cada == 0, w = (W - esq - dir) / Math.max(l.length - 1, 1);
-      s += `<circle cx="${P[i][0]}" cy="${P[i][1]}" r="4" fill="#4c8ca3" stroke="#dadada"/>`;
+      s += `<circle cx="${P[i][0]}" cy="${P[i][1]}" r="4" fill="#fff" stroke="var(--acao)" stroke-width="2"/>`;
       if (mostra) s += (grade ? '' : `<text x="${P[i][0]}" y="${P[i][1] - 10}" text-anchor="middle">${rs(q.v)}</text>`) + `<text class="eixo" x="${P[i][0]}" y="${H - 6}" text-anchor="middle">${e(q.x)}</text>`;
       s += `<rect x="${P[i][0] - w / 2}" y="0" width="${w}" height="${base}" fill="transparent" tabindex="0" data-dica="${q.dica}"/>`;
     });
@@ -133,14 +134,13 @@ function producao(F) {
   const r = resumo(L), m = resumo(M), prev = x => div(x, m.d) * diasDoMes(), nomeMes = mes(hoje);
   const exs = agrupar(T, L, 'exame', v), porDia = agrupar(T, L, 'data', v).sort((a, b) => a.k < b.k ? -1 : 1), exDia = new Map;
   for (const i of L) {const k = dias[data[i]]; if (!exDia.has(k)) exDia.set(k, []); exDia.get(k).push(i)}
-  $('selecao').innerHTML = `<b>SELEÇÃO:</b> Período: ${r.n ? `${dc(porDia[0].k)} - ${dc(porDia.at(-1).k)}` : 'sem atendimentos'}`;
+  $('selecao').innerHTML = `Período: ${r.n ? `${dc(porDia[0].k)} - ${dc(porDia.at(-1).k)}` : 'sem atendimentos'}`;
   return `<div class="topo">
-<div class="bloco"><h2>${ic('exame')}Atendimentos</h2>${num('Nº de Atendimentos', nf(r.n))}${num('Média de Atendimentos', nf(div(r.n, r.d)))}</div>
-<div class="bloco"><h2>${ic('pacientes')}Pacientes</h2>${num('Nº de Pacientes', nf(r.pac))}${num('Média de Pacientes', nf(div(r.pac, r.d)))}</div>
-<div class="bloco"><h2>${ic('dinheiro')}Valores</h2>${num('Valor Total', rs(r.t, 2))}${num('Valor Convênio', rs(r.conv, 2))}${num('Valor Particular', rs(r.part, 2))}</div>
-<div class="bloco"><h2>${ic('media')}Médias</h2>${num('Média Valor Total', rs(div(r.t, r.d), 2))}${num('Média Valor Convênio', rs(div(r.conv, r.d), 2))}${num('Média Valor Particular', rs(div(r.part, r.d), 2))}</div>
-<div class="bloco escuro"><h2>${ic('previsao')}Previsões Mês Atual (${nomeMes})</h2>${num('Valor Total', rs(prev(m.t), 2))}${num('Convênio', rs(prev(m.conv), 2))}${num('Particular', rs(prev(m.part), 2))}</div>
-<div class="bloco escuro"><h2>${ic('previsao')}Previsões Mês Atual (${nomeMes})</h2>${num('Nº de Atendimentos', nf(prev(m.n)))}${num('Nº de Pacientes', nf(prev(m.pac)))}</div></div>
+${bloco('dinheiro', 'Valores', [['Valor Total', rs(r.t, 2)], ['Valor Convênio', rs(r.conv, 2)], ['Valor Particular', rs(r.part, 2)]])}
+${bloco('media', 'Médias', [['Média Valor Total', rs(div(r.t, r.d), 2)], ['Média Valor Convênio', rs(div(r.conv, r.d), 2)], ['Média Valor Particular', rs(div(r.part, r.d), 2)]])}
+${bloco('exame', 'Atendimentos', [['Nº de Atendimentos', nf(r.n)], ['Média de Atendimentos', nf(div(r.n, r.d))]])}
+${bloco('pacientes', 'Pacientes', [['Nº de Pacientes', nf(r.pac)], ['Média de Pacientes', nf(div(r.pac, r.d))]])}
+${bloco('previsao', `Previsões Mês Atual (${nomeMes})`, [['Valor Total', rs(prev(m.t), 2)], ['Convênio', rs(prev(m.conv), 2)], ['Particular', rs(prev(m.part), 2)], ['Nº de Atendimentos', nf(prev(m.n))], ['Nº de Pacientes', nf(prev(m.pac))]], 'previsto')}</div>
 <div class="grade">${quadro('g12', 'calendario', 'Valor Total por Data', area('data', porDia.map(x => ({x: `${x.k.slice(8)} de ${mes(x.k).slice(0, 3)}`, v: x.v,
     dica: dica(longa(x.k), [['Total', `${rs(x.v, 2)} • ${nf(x.n)}`], ...agrupar(T, exDia.get(x.k), 'exame', v).map(y => [y.k, `${rs(y.v, 2)} • ${nf(y.n)}`, cor(y.k)])])}))))}
 ${quadro('g4', 'tipo', 'Valor Total por Tipo', rosca(agrupar(T, L, 'tipo', v).sort((a, b) => a.k < b.k ? 1 : -1)))}
@@ -150,7 +150,7 @@ ${Object.keys(COR).map(x => {
     const l = L.filter(i => T.dic.exame[exame[i]] == x), lm = M.filter(i => T.dic.exame[exame[i]] == x);
     const tops = agrupar(T, l, 'procedimento', () => 1).slice(0, 5);
     return quadro('g3', 'exame', x, (l.length ? barras(tops, {campo: 'procedimento', cor: COR[x], rot: '46%', texto: y => `${nf(y.v)} (${pc(y.v, l.length)})`, total: {nome: 'Do total de ' + x, f: y => pc(y.v, l.length, 1)}}) : VAZIO) +
-      `<p class="pe">Total: ${nf(l.length)} • Média: ${nf(div(l.length, distintos(l, data)))} • Previsão: ${nf(div(lm.length, distintos(lm, data)) * diasDoMes())}</p>`, `<p class="sub">Ticket Médio: ${rs(div(somar(l, v), l.length))}</p>`);
+      `<p class="pe">Total: ${nf(l.length)} • Média: ${nf(div(l.length, distintos(l, data)))} • Previsão: ${nf(div(lm.length, distintos(lm, data)) * diasDoMes())}</p>`, `<p class="sub">Ticket Médio: ${rs(div(somar(l, v), l.length))}</p>`, COR[x]);
   }).join('')}
 ${tabela(T, L, [['data', 'Data', dt], ['unidade', 'Local', local], ['exame', 'Exame'], ['procedimento', 'Procedimento'], ['paciente', 'Paciente'], ['convenio', 'Convênio'], ['tipo', 'Tipo'], ['valor', 'Valor', x => rs(x, 2), true]], 'Atendimentos')}</div>`;
 }
@@ -166,9 +166,9 @@ function faturamento(F) {
   for (const x of porEnvio) {const k = x.k.slice(0, 7), m = meses.get(k) || {k, v: 0, n: 0}; m.v += x.v; m.n += x.n; meses.set(k, m)}
   const lm = [...meses.values()].sort((a, b) => a.k < b.k ? -1 : 1), lt = {nome: 'Valor faturado', f: x => rs(x.v, 2)}, ds = porEnvio.map(x => x.k).sort();
   const parte = x => `${rs(x.v)} <b>${pc(x.v, t)}</b>`, pos = l => l.filter(x => x.v);
-  $('selecao').innerHTML = `<b>SELEÇÃO:</b> ${ds.length ? `Envio ao convênio: ${dc(ds[0])} - ${dc(ds.at(-1))}` : 'exames ainda não enviados'}`;
+  $('selecao').innerHTML = `${ds.length ? `Envio ao convênio: ${dc(ds[0])} - ${dc(ds.at(-1))}` : 'Exames ainda não enviados'}`;
   return `<div class="cartoes">${cartao('dinheiro', 'Valor Faturado', rs(t))}${cartao('recebido', 'Valor Recebido', rs(s('recebido')))}${cartao('glosa', 'Valor Glosado', `${rs(glosado)} <small>(${pc(glosado, t, 1)})</small>`)}${cartao('perda', 'Valor Perda', `${rs(perda)} <small>(${pc(perda, t, 1)})</small>`)}${cartao('recuperado', 'Valor Recuperado', rs(s('recuperado')))}${cartao('ticket', 'Ticket Médio', rs(div(t, qtd), 2))}</div>
-<div class="cartoes q">${cartao('dinheiro', `Valor Faturado - Mês Atual (${nome})`, rs(fMes), 'escuro')}${cartao('previsao', `Previsão de Faturamento - Mês Atual (${nome})`, rs(vMes), 'escuro')}${cartao('relogio', `A Receber - Mês Atual (${nome})`, rs(fMes - vMes), 'escuro')}${cartao('producao', `Valor Produzido - Mês Anterior (${mes(ant + '-01')})`, rs(pAnt), 'escuro')}</div>
+<div class="cartoes q">${cartao('dinheiro', `Valor Faturado - Mês Atual (${nome})`, rs(fMes), 'previsto')}${cartao('previsao', `Previsão de Faturamento - Mês Atual (${nome})`, rs(vMes), 'previsto')}${cartao('relogio', `A Receber - Mês Atual (${nome})`, rs(fMes - vMes), 'previsto')}${cartao('producao', `Valor Produzido - Mês Anterior (${mes(ant + '-01')})`, rs(pAnt), 'previsto')}</div>
 <div class="grade">${quadro('g8', 'calendario', 'Valor Faturado por mês/ano', `<div style="overflow-x:auto;flex:1;display:flex">${lm.length ? colunas(lm, {campo: 'envio', nome: k => `${mes(k)} ${k.slice(0, 4)}`}).replace('class="cols"', `class="cols mm" style="flex:1 0 ${lm.length * 70}px;gap:6px"`) : VAZIO}</div>`)}
 ${quadro('g4', 'calendario', `Valor Faturado por dia no mês atual (${nome})`, area('dia', porEnvio.filter(x => mesAtual(x.k)).sort((a, b) => a.k < b.k ? -1 : 1).map(x => ({x: String(+x.k.slice(8)), v: x.v, dica: dica(longa(x.k), [['Valor faturado', rs(x.v, 2)], ['Exames', nf(x.n)]])})), 'alta'))}
 ${quadro('g4', 'exame', 'Valor Faturado por Exame', colunas(pos(agrupar(T, L, 'exame', fat)), {campo: 'exame', cor, total: t}))}
@@ -198,6 +198,7 @@ function mostrar(foco) {
   const p = qual();
   $('menu').innerHTML = Object.entries(PAG).map(([k, x]) => `<a href="#${k}"${k == p ? ' aria-current="page"' : ''}>${ic(k)}${x[0]}</a>`).join('') + (/^https:/.test(animati) ? `<a class="fora" href="${e(animati)}" target="_blank" rel="noopener">${ic('link')}Animati</a>` : '') +
     (usuario ? `<form method="post" action="sair"><button class="fora" title="Você entrou como ${e(usuario)}">${ic('sair')}Sair</button></form>` : '');
+  $('titulo').textContent = PAG[p][0];
   document.title = `${PAG[p][0]} | Painel de Resultados`;
   filtros(p); conteudo();
   if (foco) document.querySelector(foco)?.focus({preventScroll: true});

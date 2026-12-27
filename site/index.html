@@ -6,13 +6,14 @@
 <link rel="icon" href="icone.png">
 <link rel="stylesheet" href="estilo.css">
 </head><body>
-<aside><img src="logo.png" alt="Diagnostik, Diagnóstico por Imagem" width="318" height="101"><nav id="menu" aria-label="Páginas"></nav></aside>
-<main>
-<header><h1>Painel de Resultados</h1><p id="atualizado"></p></header>
+<div class="barra"><img src="logo.png" alt="Diagnostik, Diagnóstico por Imagem" width="318" height="101"><nav id="menu" aria-label="Páginas"></nav></div>
+<div class="capa">
+<header><h1 id="titulo">Painel de Resultados</h1><p id="selecao" aria-live="polite"></p><p id="atualizado"></p></header>
 <p id="demo" class="faixa" hidden>Dados fictícios, só para demonstração. Nenhum paciente, convênio ou valor daqui é real.</p>
 <p id="falha" class="faixa alerta" role="alert" hidden></p>
 <form id="filtros" aria-label="Filtros"></form>
-<p id="selecao" aria-live="polite"></p>
+</div>
+<main>
 <div id="pagina"><p>Carregando os dados…</p></div>
 <footer>Desenvolvido por Silvio Solano</footer>
 </main>
