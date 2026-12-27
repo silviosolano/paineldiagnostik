@@ -1,44 +1,35 @@
-# Portal Diagnostik
+# Painel de Resultados da Diagnostik
 
-Painel web de faturamento, feito para funcionar em paralelo ao Power BI e substituí-lo no futuro.
+Painel web de produção e faturamento, com as mesmas páginas, cores e contas do Power BI.
 **Todos os dados deste repositório são fictícios.** Protótipo: https://silviosolano.github.io/paineldiagnostik/
-
-## Etapa 1: protótipo
-
-Precisa só do Python 3.10 ou mais novo. Na pasta do projeto:
-
-```
-python montar_prototipo.py
-```
-
-Isso cria a pasta `prototipo/`. Abra o `index.html` dela no navegador.
-
-| Arquivo | O que faz | Equivale, no Dados da Mega, a |
-|---|---|---|
-| `site/index.html` | topo, menu, filtros e rodapé | `modelo.html` |
-| `site/estilo.css` | cores, letras e disposição | `estilo.css` |
-| `site/portal.js` | calcula os totais, desenha as cinco páginas e aplica os filtros | `portal.js` |
-| `exemplo.py` | inventa os exames | `concursos.csv` |
-| `base.py` | grava os exames num banco local e resume por mês, unidade, convênio e modalidade | não tem |
-| `montar_prototipo.py` | junta tudo numa versão que abre sem servidor | `montar.py` |
-
-Para experimentar: troque `--marca:#14558f` por outra cor em `site/estilo.css`, rode o comando de novo e recarregue a página.
-
-A cada mudança no ramo `main`, `.github/workflows/publicar.yml` monta e publica o protótipo no GitHub Pages.
 
 Este repositório é público: consultas ao banco, senhas e dados reais nunca entram aqui.
 
-## Próximas etapas
+## Ver no computador
 
-2. Ligar ao banco, na máquina virtual, por VPN e ODBC
-3. Atualizar sozinho a cada 1 hora
-4. Login e endereço próprio
+Com o Python 3.10 ou mais novo, na pasta do projeto, rode `python montar_prototipo.py` e abra `prototipo/index.html`.
+
+| Arquivo | O que faz |
+|---|---|
+| `site/index.html` | menu, título, filtros e o espaço da página |
+| `site/estilo.css` | cores, letras e disposição; as cores dos exames ficam no começo |
+| `site/portal.js` | filtra, soma e desenha as páginas Produção e Faturamento |
+| `exemplo.py` | inventa os dados |
+| `base.py` | junta os dados num formato compacto, para o navegador filtrar na hora |
+| `montar_prototipo.py` | junta tudo numa versão que abre sem servidor |
+
+A cada mudança no ramo `main`, `.github/workflows/publicar.yml` publica o protótipo no GitHub Pages.
 
 ## O que cada número significa
 
-- **Produzido**: valor de todos os exames realizados.
-- **Faturado**: exame que está em um lote, mesmo que não enviado.
-- **Glosado**: glosa do procedimento mais glosa do material.
-- **Recuperado**: já está dentro do recebido.
-- **Em aberto**: faturado menos recebido menos perda, exame a exame, sem valores negativos.
-- **Período**: sempre pela data do exame.
+**Produção**, pela data do exame. "Mês Atual" vai do dia 1º até ontem.
+
+- **Médias**: total dividido pelos dias que tiveram atendimento.
+- **Previsões**: média diária do mês atual vezes os dias do mês.
+
+**Faturamento**, pela data de envio ao convênio.
+
+- **Valor Faturado**: exames que estão em um lote, mesmo que ainda não enviados.
+- **Previsão de Faturamento**: o que vence no mês atual.
+- **A Receber**: faturado no mês menos o que vence no mês, conta pedida pelo cliente. Pode ser negativa.
+- **Por Motivo Glosa**: valor faturado dos exames que tiveram aquela glosa.

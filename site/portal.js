@@ -3,208 +3,246 @@ const $ = i => document.getElementById(i);
 // Todo texto que vem dos dados passa por aqui antes de entrar na página.
 const e = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
 const nf = (n, c = 0) => n.toLocaleString('pt-BR', {minimumFractionDigits: c, maximumFractionDigits: c});
-const rs = n => n.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});
-const rc = n => Math.abs(n) >= 1e6 ? `R$ ${nf(n / 1e6, 2)} mi` : Math.abs(n) >= 1e4 ? `R$ ${nf(n / 1e3)} mil` : `R$ ${nf(n)}`;
-const pc = (a, b) => b ? nf(a / b * 100, 1) + '%' : '–';
-const exs = n => `${nf(n)} ${n == 1 ? 'exame' : 'exames'}`;
-const MES = 'jan fev mar abr mai jun jul ago set out nov dez'.split(' ');
+const rs = (n, c = 0) => (n < 0 && Math.round(n) ? '-' : '') + 'R$ ' + nf(Math.abs(n), c);
+const div = (a, b) => b ? a / b : 0, pc = (a, b, c = 0) => nf(div(a, b) * 100, c) + '%';
 const MESES = 'janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro'.split(' ');
-const mc = m => `${MES[m.slice(5) - 1]}/${m.slice(2, 4)}`, ml = m => `${MESES[m.slice(5) - 1]} de ${m.slice(0, 4)}`;
-const dt = d => d ? d.split('-').reverse().join('/') : '–';
-const AZUL = 'var(--azul)', VERDE = 'var(--verde)', AMBAR = 'var(--ambar)';
-const SIT = ['Sem lote', 'Em lote, não enviado', 'Enviado'], CORSIT = [AMBAR, AZUL, VERDE];
-const SITEX = [['', 'Todas'], ['sem-lote', 'Sem lote'], ['nao-enviado', 'Em lote, não enviado'], ['enviado', 'Enviado'],
-  ['sem-recebimento', 'Enviado, sem recebimento'], ['glosado', 'Com glosa'], ['pendencia', 'Com pendência']];
-// posição de cada coluna nas linhas do resumo; ver resumo() em base.py
-const COL = 'mes uni conv mod sit envio n prod fat glo rec receb perda aberto nglo dias ndias'.split(' ');
-const SOMA = COL.slice(6);
-const PAG = [['', 'Visão geral', geral], ['envio', 'Faturamento e envio', envio], ['glosas', 'Glosas', glosas],
-  ['convenios', 'Convênios', convenios], ['exames', 'Exames', exames]];
-let R, MM, S = {per: '12', uni: '', tipo: '', mod: '', conv: '', ord: 'prod', sit: '', q: '', p: 1}, vez = 0;
+const mes = d => MESES[d.slice(5, 7) - 1], dt = d => d ? d.split('-').reverse().join('/') : '', dc = d => `${d.slice(8)}/${mes(d).slice(0, 3)}/${d.slice(2, 4)}`;
+const dia = (d, n) => {const x = new Date(d + 'T12:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10)};
+const longa = d => new Date(d + 'T12:00Z').toLocaleDateString('pt-BR', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'});
+const local = u => u ? u.replace(/^Unidade /, '') : 'Não identificada';
+// As cores dos exames são as mesmas do Power BI; o que não tem cor própria fica cinza.
+const COR = {'Ressonância': 'var(--azul)', 'Tomografia': 'var(--verde)', 'Ultrassom': 'var(--amarelo)', 'Raio-X': 'var(--laranja)'}, cor = x => COR[x] || 'var(--outro)';
+const ICONE = {
+  producao: '<path d="M4 20V11M10 20V7M16 20v-6M21 20H2M4 6l6-3 6 5 5-4"/>', faturamento: '<ellipse cx="9" cy="6" rx="6" ry="2.6"/><path d="M3 6v5c0 1.4 2.7 2.6 6 2.6M3 11v5c0 1.4 2.7 2.6 6 2.6M15 6v3"/><ellipse cx="16" cy="13" rx="5" ry="2.4"/><path d="M11 13v5c0 1.3 2.2 2.4 5 2.4s5-1.1 5-2.4v-5"/>',
+  link: '<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/>',
+  calendario: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', local: '<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/>',
+  tipo: '<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.500A9 9 0 0 1 20.500 9H15z"/>', convenio: '<path d="M12 3l8 3v6c0 5-3.500 7.700-8 9-4.500-1.300-8-4-8-9V6z"/><path d="M12 8.500v6M9 11.500h6"/>',
+  exame: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 6v12M8 8.500c2 1.300 6 1.300 8 0M8 12c2 1.300 6 1.300 8 0M9 15.500c1.500 1 4.500 1 6 0"/>', procedimento: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.500h6V4M9 10h6M9 14h6"/>',
+  paciente: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4.500 4-6.500 8-6.500s7.200 2 8 6.500"/>', pacientes: '<circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c.6-4 3-6 6.500-6s5.900 2 6.500 6M15.500 4.800a3.500 3.500 0 0 1 0 6.400M18 14.500c2 .8 3.200 2.600 3.500 5.500"/>',
+  dinheiro: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.800"/><path d="M5.500 9.500v5M18.500 9.500v5"/>', media: '<path d="M4 18a8.500 8.500 0 1 1 16 0M12 15l4-5"/><circle cx="12" cy="15.500" r="1.500"/>',
+  previsao: '<path d="M3 17l6-6 4 4 8-9M15 6h6v6"/>', recebido: '<path d="M12 3v11M7.500 10l4.500 4.500L16.500 10M4 15v4.500h16V15"/>', glosa: '<circle cx="12" cy="12" r="9"/><path d="M5.800 5.800l12.400 12.400"/>',
+  perda: '<path d="M3 7l6 6 4-4 8 9M15 18h6v-6"/>', recuperado: '<path d="M4 12a8 8 0 1 0 2.500-5.800M4 4v5h5"/>', ticket: '<path d="M3 8V6h18v2.500a3.500 3.500 0 0 0 0 7V18H3v-2.500a3.500 3.500 0 0 0 0-7zM14 6v12"/>',
+  relogio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5.500l3.500 2"/>', tabela: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.500h18M3 14.800h18M9 4v16"/>', limpar: '<path d="M4 6.500h16M9.500 6.500V4h5v2.500M6 6.500l1 14h10l1-14M10 10.500v6M14 10.500v6"/>', status: '<circle cx="12" cy="12" r="9"/><path d="M8 12.300l2.800 2.800L16 9.500"/>'};
+const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONE[n]}</svg>`;
 
-const periodo = () => {
-  if (S.per == 'tudo') return MM;
-  return S.per.length == 4 ? MM.filter(m => m.startsWith(S.per)) : MM.slice(-S.per);
-};
-const passa = (l, mm) => mm.has(l[0]) && (S.uni === '' || l[1] == S.uni) && (S.conv === '' || l[2] == S.conv) &&
-  (S.mod === '' || l[3] == S.mod) && (!S.tipo || R.convenios[l[2]][1] == S.tipo);
-const filtradas = () => {const mm = new Set(periodo()); return R.linhas.filter(l => passa(l, mm))};
-const zero = () => Object.fromEntries(SOMA.map(c => [c, 0]));
-const soma = L => L.reduce((t, l) => {SOMA.forEach((c, i) => t[c] += l[6 + i]); return t}, zero());
-const grupo = (L, i) => {
-  const g = new Map;
-  L.forEach(l => {if (!g.has(l[i])) g.set(l[i], []); g.get(l[i]).push(l)});
-  return [...g].map(([k, v]) => ({k, ...soma(v)}));
-};
+let D, hoje, S, animati = ''; // dados, dia da última atualização, filtros de cada página e endereço do Animati
+const PAG = {producao: ['Produção', producao], faturamento: ['Faturamento', faturamento]};
+const limpos = {
+  producao: () => ({periodo: 'mes', de: '', ate: '', unidade: '', tipo: '', convenio: '', exame: '', procedimento: '', paciente: '', ord: 'data', cresce: false, p: 1}),
+  faturamento: () => ({envio: '', unidade: '', convenio: '', exame: '', procedimento: '', faturado: '', paciente: '', ord: 'envio', cresce: false, p: 1})};
+S = {producao: limpos.producao(), faturamento: limpos.faturamento()};
+const qual = () => location.hash == '#faturamento' ? 'faturamento' : 'producao';
+
+/* contas */
+function linhas(T, F, campos) { // números das linhas que passam nos filtros da página
+  const testes = [];
+  for (const c of campos) if (F[c] !== '') {const k = T.dic[c].indexOf(F[c]), v = T.col[c]; testes.push(i => v[i] == k)}
+  if (F.paciente.trim()) {
+    const q = F.paciente.trim().toUpperCase(), ok = T.dic.paciente.map(x => x.startsWith(q)), v = T.col.paciente;
+    testes.push(i => ok[v[i]]);
+  }
+  const r = [];
+  for (let i = 0; i < T.n; i++) if (testes.every(t => t(i))) r.push(i);
+  return r;
+}
+function agrupar(T, L, campo, valor) { // [{k: texto, v: soma, n: linhas}], do maior para o menor
+  const v = T.col[campo], g = new Map;
+  for (const i of L) {let x = g.get(v[i]); if (!x) g.set(v[i], x = {k: v[i] < 0 ? null : T.dic[campo][v[i]], v: 0, n: 0}); x.v += valor(i); x.n++}
+  return [...g.values()].sort((a, b) => b.v - a.v);
+}
+const somar = (L, f) => L.reduce((a, i) => a + f(i), 0), distintos = (L, v) => new Set(L.map(i => v[i])).size;
+const mesAtual = d => d && d.slice(0, 7) == hoje.slice(0, 7);
+const diasDoMes = () => new Date(Date.UTC(+hoje.slice(0, 4), +hoje.slice(5, 7), 0)).getUTCDate();
 
 /* peças */
-const nums = l => `<div class="nums">${l.map(([v, t, s]) => `<div><b>${v}</b><span>${t}</span><span class="mut">${s}</span></div>`).join('')}</div>`;
-const tabela = (cab, l) => `<div class="rol"><table class="stack"><thead><tr>${cab.map((c, i) => `<th${i ? ' class="n"' : ''}>${c}</th>`).join('')}</tr></thead><tbody>${l.map(r => `<tr>${r.map((c, i) => `<td${i ? ' class="n"' : ''} data-l="${cab[i]}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-const dica = (t, l) => e(`<b>${e(t)}</b>` + l.map(([n, v, cor]) => `<div>${cor ? `<i style="background:${cor}"></i>` : ''}<span>${e(n)}</span><b>${v}</b></div>`).join(''));
-const quadro = (t, s, c) => `<section class="quadro"><h2>${t}</h2>${s ? `<p class="mut">${s}</p>` : ''}${c}</section>`;
-const VAZIO = '<p class="mut" style="margin-top:12px">Nada a mostrar com estes filtros.</p>';
-function barras(l, cor, f, detalhe) { // l: [{nome, v, ...}]
-  l = l.filter(x => x.v > 0).sort((a, b) => b.v - a.v);
+const VAZIO = '<p class="vazio">Nada a mostrar com estes filtros.</p>';
+const quadro = (g, icone, t, c, sub = '') => `<section class="quadro ${g}"><h2>${ic(icone)}${t}</h2>${sub}${c}</section>`;
+const num = (t, v) => `<div class="num"><span>${t}</span><b>${v}</b></div>`;
+const cartao = (icone, t, v, c = '') => `<div class="num ${c}">${ic(icone)}<span>${t}</span><b>${v}</b></div>`;
+const dica = (t, l) => e(`<b>${e(t)}</b>` + l.map(([n, v, c]) => `<div>${c ? `<i style="background:${c}"></i>` : ''}<span>${e(n)}</span><b>${e(v)}</b></div>`).join(''));
+// Um item de gráfico que, clicado, filtra a página, como no Power BI.
+const item = (campo, x, conteudo, detalhe) => campo && x.k != null
+  ? `<button class="f" data-campo="${campo}" data-valor="${e(x.k)}" aria-pressed="${S[qual()][campo] === x.k}" data-dica="${detalhe}">${conteudo}</button>` : `<div data-dica="${detalhe}">${conteudo}</div>`;
+function colunas(l, {campo, nome = x => x, cor: c = () => 'var(--azul)', total, valor = rs}) {
   if (!l.length) return VAZIO;
-  const m = l[0].v;
-  return `<div class="barras">${l.slice(0, 10).map(x => `<div class="b" data-dica="${dica(x.nome, detalhe(x))}"><span>${e(x.nome)}</span><span class="t"><i style="width:${x.v / m * 100}%;background:${cor}"></i></span><span>${f(x.v)}</span></div>`).join('')}</div>` +
-    (l.length > 10 ? `<p class="mut">Os 10 maiores, de ${l.length}.</p>` : '');
+  const m = Math.max(...l.map(x => x.v), 1);
+  return `<div class="cols">${l.map(x => item(campo, x, `<div class="cx"><em>${valor(x.v)}</em>${total ? `<small>${pc(x.v, total)}</small>` : ''}<i style="height:${Math.max(x.v, 0) / m * (total ? 62 : 74)}%;background:${c(x.k)}"></i></div><span>${e(nome(x.k))}</span>`, dica(nome(x.k), [['Valor', rs(x.v, 2)], ['Exames', nf(x.n)]]))).join('')}</div>`;
 }
-function colunas(meses, series, pilha) { // series: [[nome, cor, valores]]
-  const tot = meses.map((_, i) => pilha ? series.reduce((a, s) => a + s[2][i], 0) : Math.max(...series.map(s => s[2][i])));
-  const mx = Math.max(...tot, 1), p = 10 ** Math.floor(Math.log10(mx / 4)), passo = [1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10].find(k => k * p * 4 >= mx) * p, topo = passo * 4;
-  const cada = Math.ceil(meses.length / (innerWidth < 600 ? 5 : 13));
-  return `<div class="leg">${series.map(s => `<span><i style="background:${s[1]}"></i>${s[0]}</span>`).join('')}</div>
-<div class="graf"><div class="eixo" aria-hidden="true">${[4, 3, 2, 1, 0].map(k => `<span>${rc(passo * k)}</span>`).join('')}</div>
-<div class="area">${meses.map((m, i) => `<div class="col${pilha ? ' pilha' : ''}" tabindex="0" aria-label="${ml(m)}: ${series.map(s => `${s[0]} ${rs(s[2][i])}`).join('; ')}" data-dica="${dica(ml(m), series.map(s => [s[0], rs(s[2][i]), s[1]]))}">${(pilha ? [...series].reverse().filter(s => s[2][i] > 0) : series).map(s => `<i style="height:${Math.max(s[2][i], 0) / topo * 100}%;background:${s[1]}"></i>`).join('')}</div>`).join('')}</div>
-<div class="meses" aria-hidden="true">${meses.map((m, i) => `<span>${(meses.length - 1 - i) % cada ? '' : mc(m)}</span>`).join('')}</div></div>
-<details><summary>Ver em tabela</summary>${tabela(['Mês', ...series.map(s => s[0])], meses.map((m, i) => [ml(m), ...series.map(s => rs(s[2][i]))]).reverse())}</details>`;
+function barras(l, {campo, nome = x => x, cor: c = 'var(--azul)', total, texto, rot = '42%'}) {
+  if (!l.length) return VAZIO;
+  const m = Math.max(...l.map(x => x.v), 1);
+  return `<div class="barras" style="--rot:${rot};--txt:${Math.max(...l.map(x => texto(x).replace(/<[^>]+>/g, '').length)) * .54 + .6}em">${l.map(x => item(campo, x, `<span class="r">${e(nome(x.k))}</span><span class="v"><i style="width:calc((100% - var(--txt)) * ${Math.max(x.v, 0) / m});background:${c}"></i><span>${texto(x)}</span></span>`, dica(nome(x.k), [[total.nome, total.f(x)], ['Exames', nf(x.n)]]))).join('')}</div>`;
 }
-const porMes = (L, c, meses, i = 0) => {const g = new Map(grupo(L, i).map(x => [x.k, x[c]])); return meses.map(m => g.get(m) || 0)};
-const nomear = (g, d, c) => g.map(x => ({...x, nome: Array.isArray(R[d][x.k]) ? R[d][x.k][0] : R[d][x.k], v: x[c]}));
+const areas = {};
+function area(id, l, alta = '') { // l: [{x: rótulo, v, dica}]
+  areas[id] = l;
+  return l.length ? `<div class="linha ${alta}" data-area="${id}"></div>` : VAZIO;
+}
+function desenhar() {
+  for (const caixa of document.querySelectorAll('[data-area]')) {
+    const l = areas[caixa.dataset.area], grade = caixa.dataset.area == 'dia', W = caixa.clientWidth, H = caixa.clientHeight, esq = grade ? 78 : 34, dir = grade ? 14 : 34, base = H - 24, topo = 24;
+    const m = Math.max(...l.map(p => p.v), 1), p10 = 10 ** Math.floor(Math.log10(m)), passo = [.2, .25, .5, 1, 2, 2.5, 5].map(k => k * p10).find(k => m / k <= 3) || p10, teto = grade ? Math.max(m, Math.ceil(m / passo) * passo) : m;
+    const X = i => l.length < 2 ? (esq + W - dir) / 2 : esq + i * (W - esq - dir) / (l.length - 1), Y = v => base - Math.max(v, 0) / teto * (base - topo);
+    // curva suave que não passa dos pontos (cúbica monótona)
+    const P = l.map((q, i) => [X(i), Y(q.v)]), d = P.slice(1).map((q, i) => (q[1] - P[i][1]) / (q[0] - P[i][0])), t = P.map((_, i) => !i ? d[0] || 0 : i == P.length - 1 ? d[i - 1] : d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]));
+    const curva = P.slice(1).map((q, i) => {const a = P[i], h = (q[0] - a[0]) / 3; return `C${a[0] + h},${a[1] + t[i] * h} ${q[0] - h},${q[1] - t[i + 1] * h} ${q[0]},${q[1]}`}).join('');
+    const cada = Math.max(1, Math.ceil(l.length * (grade ? 26 : 78) / (W - esq - dir))), linha = `M${P[0]}${curva}`;
+    let s = '';
+    if (grade) for (let v = 0; v <= teto * 1.001; v += passo) s += `<line x1="${esq - 6}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="#a9a9a9" stroke-dasharray="2 3"/><text class="eixo" x="${esq - 12}" y="${Y(v) + 4}" text-anchor="end">${rs(v)}</text>`;
+    s += `<path d="${linha}L${P.at(-1)[0]},${base}L${P[0][0]},${base}Z" fill="#62a1b7" opacity=".45"/><path d="${linha}" fill="none" stroke="#4c8ca3" stroke-width="2"/>`;
+    l.forEach((q, i) => {
+      const mostra = (l.length - 1 - i) % cada == 0, w = (W - esq - dir) / Math.max(l.length - 1, 1);
+      s += `<circle cx="${P[i][0]}" cy="${P[i][1]}" r="4" fill="#4c8ca3" stroke="#dadada"/>`;
+      if (mostra) s += (grade ? '' : `<text x="${P[i][0]}" y="${P[i][1] - 10}" text-anchor="middle">${rs(q.v)}</text>`) + `<text class="eixo" x="${P[i][0]}" y="${H - 6}" text-anchor="middle">${e(q.x)}</text>`;
+      s += `<rect x="${P[i][0] - w / 2}" y="0" width="${w}" height="${base}" fill="transparent" tabindex="0" data-dica="${q.dica}"/>`;
+    });
+    caixa.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="group" aria-label="Gráfico de linha">${s}</svg>`;
+  }
+}
+function rosca(l) {
+  const t = l.reduce((a, x) => a + x.v, 0), C = {'Particular': 'var(--azul)', 'Convênio': 'var(--claro)'}, r = 45, volta = 2 * Math.PI * r;
+  if (!t) return VAZIO;
+  let ini = 0;
+  return `<div class="rosca"><svg viewBox="0 0 130 130" aria-hidden="true">${l.map(x => {const f = x.v / t * volta, s = `<circle cx="65" cy="65" r="${r}" fill="none" stroke="${C[x.k]}" stroke-width="26" stroke-dasharray="${f} ${volta - f}" stroke-dashoffset="${-ini}" transform="rotate(-90 65 65)" data-dica="${dica(x.k, [['Valor', rs(x.v, 2)], ['Atendimentos', nf(x.n)]])}"/>`; ini += f; return s}).join('')}</svg>
+<ul>${l.map(x => `<li><i style="background:${C[x.k]}"></i><b>${e(x.k)}</b><span>${rs(x.v)} (${pc(x.v, t)})</span></li>`).join('')}</ul></div>`;
+}
+function tabela(T, L, cols, titulo) { // cols: [campo, rótulo, formato, é valor?]
+  const F = S[qual()], c = T.col[F.ord], s = F.cresce ? 1 : -1, l = [...L].sort((a, b) => s * (c[a] - c[b]) || b - a), ps = Math.max(1, Math.ceil(l.length / 50)), v = cols.find(x => x[3]);
+  F.p = Math.min(F.p, ps);
+  // nos textos, a ordem do dicionário é a dos caracteres; a posição por idioma põe os acentos no lugar
+  if (T.dic[F.ord]) {const o = T.dic[F.ord].map((x, i) => [x, i]).sort((a, b) => a[0].localeCompare(b[0], 'pt-BR')), pos = []; o.forEach((x, i) => pos[x[1]] = i); pos[-1] = -1; l.sort((a, b) => s * (pos[c[a]] - pos[c[b]]) || b - a)}
+  return `<section class="quadro g12" id="tabela"><h2>${ic('tabela')}${titulo}</h2>${l.length ? `<div class="rol"><table class="stack"><thead><tr>${cols.map(([k, n, , num]) => `<th${num ? ' class="n"' : ''}${F.ord == k ? ` aria-sort="${F.cresce ? 'ascending' : 'descending'}"` : ''}><button data-ord="${k}">${n}${F.ord == k ? (F.cresce ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}</tr></thead>
+<tbody>${l.slice((F.p - 1) * 50, F.p * 50).map(i => `<tr>${cols.map(([k, n, f, num]) => {const x = T.dic[k] ? T.dic[k][T.col[k][i]] : T.col[k][i]; return `<td class="${num ? 'n' : f == dt ? 'd' : ''}" data-l="${n}">${e(f ? f(x, i) : x)}</td>`}).join('')}</tr>`).join('')}</tbody>
+<tfoot><tr><td colspan="${cols.length - 1}">Total</td><td class="n">${rs(somar(l, i => v[4] ? v[4](i) : T.col[v[0]][i]), 2)}</td></tr></tfoot></table></div>
+<div class="pag"><button data-p="-1"${F.p < 2 ? ' disabled' : ''}>Anterior</button><span>Página ${nf(F.p)} de ${nf(ps)}, ${nf(l.length)} linhas</span><button data-p="1"${F.p >= ps ? ' disabled' : ''}>Próxima</button></div>` : VAZIO}</section>`;
+}
 
 /* páginas */
-function geral(L) {
-  const t = soma(L), M = periodo(), d = x => [['Produzido', rs(x.prod)], ['Recebido', rs(x.receb)], ['Exames', nf(x.n)]];
-  return `<h1>De cada R$ 100 produzidos, R$ ${nf(t.prod ? t.receb / t.prod * 100 : 0)} já foram recebidos</h1>
-<p class="lead">${exs(t.n)} realizados ${textoPeriodo()}. Os meses mais recentes sempre parecem piores, porque os convênios ainda não pagaram. O recebido inclui atendimentos particulares, que podem não ter lote.</p>` +
-  nums([[rc(t.prod), 'Produzido', exs(t.n)], [rc(t.fat), 'Faturado', `${pc(t.fat, t.prod)} do produzido`],
-    [rc(t.receb), 'Recebido', `${pc(t.receb, t.prod)} do produzido`], [rc(t.glo), 'Glosado', `${pc(t.glo, t.fat)} do faturado`],
-    [rc(t.aberto), 'Em aberto', 'faturado, sem recebimento nem perda']]) +
-  quadro('Produzido e recebido, por mês do exame', '', colunas(M, [['Produzido', AZUL, porMes(L, 'prod', M)], ['Recebido', VERDE, porMes(L, 'receb', M)]])) +
-  `<div class="duas">${quadro('Produzido por modalidade', '', barras(nomear(grupo(L, 3), 'modalidades', 'prod'), AZUL, rc, d))}
-${quadro('Produzido por unidade', '', barras(nomear(grupo(L, 1), 'unidades', 'prod'), AZUL, rc, d))}</div>`;
+function producao(F) {
+  const T = D.producao, {valor, data, numero_paciente: pac, exame} = T.col, dias = T.dic.data, v = i => valor[i];
+  const base = linhas(T, F, ['unidade', 'tipo', 'convenio', 'exame', 'procedimento']);
+  // "Mês atual" vai até ontem, porque o dia de hoje ainda está incompleto; no dia 1º, mostra o próprio dia.
+  const ini = hoje.slice(0, 8) + '01', fim = hoje == ini ? hoje : dia(hoje, -1);
+  const de = F.periodo == 'mes' ? ini : F.de || dias[0], ate = F.periodo == 'mes' ? fim : F.ate || dias.at(-1);
+  const entre = (a, b) => {const ok = dias.map(d => d >= a && d <= b); return base.filter(i => ok[data[i]])};
+  const L = entre(de, ate), M = entre(ini, fim);
+  const resumo = L => {
+    const d = distintos(L, data), t = somar(L, v), part = somar(L.filter(i => T.dic.tipo[T.col.tipo[i]] == 'Particular'), v);
+    return {n: L.length, d, t, part, conv: t - part, pac: distintos(L, pac)};
+  };
+  const r = resumo(L), m = resumo(M), prev = x => div(x, m.d) * diasDoMes(), nomeMes = mes(hoje);
+  const exs = agrupar(T, L, 'exame', v), porDia = agrupar(T, L, 'data', v).sort((a, b) => a.k < b.k ? -1 : 1), exDia = new Map;
+  for (const i of L) {const k = dias[data[i]]; if (!exDia.has(k)) exDia.set(k, []); exDia.get(k).push(i)}
+  $('selecao').innerHTML = `<b>SELEÇÃO:</b> Período: ${r.n ? `${dc(porDia[0].k)} - ${dc(porDia.at(-1).k)}` : 'sem atendimentos'}`;
+  return `<div class="topo">
+<div class="bloco"><h2>${ic('exame')}Atendimentos</h2>${num('Nº de Atendimentos', nf(r.n))}${num('Média de Atendimentos', nf(div(r.n, r.d)))}</div>
+<div class="bloco"><h2>${ic('pacientes')}Pacientes</h2>${num('Nº de Pacientes', nf(r.pac))}${num('Média de Pacientes', nf(div(r.pac, r.d)))}</div>
+<div class="bloco"><h2>${ic('dinheiro')}Valores</h2>${num('Valor Total', rs(r.t, 2))}${num('Valor Convênio', rs(r.conv, 2))}${num('Valor Particular', rs(r.part, 2))}</div>
+<div class="bloco"><h2>${ic('media')}Médias</h2>${num('Média Valor Total', rs(div(r.t, r.d), 2))}${num('Média Valor Convênio', rs(div(r.conv, r.d), 2))}${num('Média Valor Particular', rs(div(r.part, r.d), 2))}</div>
+<div class="bloco escuro"><h2>${ic('previsao')}Previsões Mês Atual (${nomeMes})</h2>${num('Valor Total', rs(prev(m.t), 2))}${num('Convênio', rs(prev(m.conv), 2))}${num('Particular', rs(prev(m.part), 2))}</div>
+<div class="bloco escuro"><h2>${ic('previsao')}Previsões Mês Atual (${nomeMes})</h2>${num('Nº de Atendimentos', nf(prev(m.n)))}${num('Nº de Pacientes', nf(prev(m.pac)))}</div></div>
+<div class="grade">${quadro('g12', 'calendario', 'Valor Total por Data', area('data', porDia.map(x => ({x: `${x.k.slice(8)} de ${mes(x.k).slice(0, 3)}`, v: x.v,
+    dica: dica(longa(x.k), [['Total', `${rs(x.v, 2)} • ${nf(x.n)}`], ...agrupar(T, exDia.get(x.k), 'exame', v).map(y => [y.k, `${rs(y.v, 2)} • ${nf(y.n)}`, cor(y.k)])])}))))}
+${quadro('g4', 'tipo', 'Valor Total por Tipo', rosca(agrupar(T, L, 'tipo', v).sort((a, b) => a.k < b.k ? 1 : -1)))}
+${quadro('g4', 'local', 'Valor Total por Unidade', colunas(agrupar(T, L, 'unidade', v), {campo: 'unidade', nome: local}))}
+${quadro('g4', 'exame', 'Valor Total por Exame', colunas(exs.filter(x => x.k != 'AN'), {campo: 'exame', cor, total: r.t}))}
+${Object.keys(COR).map(x => {
+    const l = L.filter(i => T.dic.exame[exame[i]] == x), lm = M.filter(i => T.dic.exame[exame[i]] == x);
+    const tops = agrupar(T, l, 'procedimento', () => 1).slice(0, 5);
+    return quadro('g3', 'exame', x, (l.length ? barras(tops, {campo: 'procedimento', cor: COR[x], rot: '46%', texto: y => `${nf(y.v)} (${pc(y.v, l.length)})`, total: {nome: 'Do total de ' + x, f: y => pc(y.v, l.length, 1)}}) : VAZIO) +
+      `<p class="pe">Total: ${nf(l.length)} • Média: ${nf(div(l.length, distintos(l, data)))} • Previsão: ${nf(div(lm.length, distintos(lm, data)) * diasDoMes())}</p>`, `<p class="sub">Ticket Médio: ${rs(div(somar(l, v), l.length))}</p>`);
+  }).join('')}
+${tabela(T, L, [['data', 'Data', dt], ['unidade', 'Local', local], ['exame', 'Exame'], ['procedimento', 'Procedimento'], ['paciente', 'Paciente'], ['convenio', 'Convênio'], ['tipo', 'Tipo'], ['valor', 'Valor', x => rs(x, 2), true]], 'Atendimentos')}</div>`;
 }
-function envio(L) {
-  L = L.filter(l => R.convenios[l[2]][1] != 'Particular');
-  const M = periodo(), s = [0, 1, 2].map(k => soma(L.filter(l => l[4] == k))), fora = L.filter(l => l[4] < 2), f = soma(fora), t = soma(L);
-  const ev = [...new Set(L.map(l => l[5]).filter(Boolean))].sort();
-  return `<h1>${t.n ? `${rc(f.prod)} ainda não foram enviados aos convênios` : 'Nenhum exame de plano com estes filtros'}</h1>
-<p class="lead">São ${exs(f.n)} feitos ${textoPeriodo()}. Particulares ficam de fora desta página, porque não dependem de envio.</p>` +
-  nums([[rc(s[0].prod), SIT[0], exs(s[0].n)], [rc(s[1].prod), SIT[1], exs(s[1].n)], [rc(s[2].prod), SIT[2], exs(s[2].n)],
-    [pc(s[2].prod, t.prod), 'do valor já enviado', `de ${rc(t.prod)} produzidos`], [t.ndias ? `${nf(t.dias / t.ndias)} dias` : '–', 'do envio ao recebimento', 'média, até o último pagamento']]) +
-  quadro('Situação do envio, por mês do exame', '', colunas(M, SIT.map((n, k) => [n, CORSIT[k], porMes(L.filter(l => l[4] == k), 'prod', M)]).reverse(), true)) +
-  `<div class="duas">${quadro('Não enviado, por convênio', 'Sem lote ou em lote ainda não enviado', barras(nomear(grupo(fora, 2), 'convenios', 'prod'), AMBAR, rc, x => [['Valor', rs(x.prod)], ['Exames', nf(x.n)]]))}
-${quadro('Enviado, por mês de envio', 'Os 8 meses mais recentes', ev.length ? tabela(['Mês de envio', 'Exames', 'Valor'], grupo(L.filter(l => l[4] == 2), 5).sort((a, b) => b.k.localeCompare(a.k)).slice(0, 8).map(x => [ml(x.k), nf(x.n), rs(x.prod)]).concat(f.n ? [['Não enviado', nf(f.n), rs(f.prod)]] : [])) : VAZIO)}</div>
-<p style="margin-top:20px"><a href="#exames" data-sit="sem-lote">Ver os exames sem lote</a> ou <a href="#exames" data-sit="nao-enviado">os que estão em lote e não foram enviados</a></p>`;
-}
-function glosas(L) {
-  const t = soma(L), M = periodo(), mm = new Set(M), g = new Map;
-  R.motivos.filter(l => passa(l, mm)).forEach(l => {const x = g.get(l[4]) || {nome: l[4], v: 0, valor: 0}; x.v += l[5]; x.valor += l[6]; g.set(l[4], x)});
-  const taxa = nomear(grupo(L, 2), 'convenios', 'glo').map(x => ({...x, v: x.fat ? x.glo / x.fat : 0}));
-  return `<h1>${t.glo ? `Os convênios glosaram ${pc(t.glo, t.fat)} do valor faturado` : 'Nenhuma glosa com estes filtros'}</h1>
-<p class="lead">Exames feitos ${textoPeriodo()}. O recuperado já está dentro do recebido, então os dois não devem ser somados.</p>` +
-  nums([[rc(t.glo), 'Glosado', 'procedimento e material'], [nf(t.nglo), t.nglo == 1 ? 'Exame com glosa' : 'Exames com glosa', `${pc(t.nglo, t.n)} dos exames`],
-    [rc(t.rec), 'Recuperado', `${pc(t.rec, t.glo)} do glosado`], [rc(t.perda), 'Perda', `${pc(t.perda, t.glo)} do glosado`],
-    [rc(Math.max(t.glo - t.rec - t.perda, 0)), 'Glosa em discussão', 'nem recuperada, nem perdida']]) +
-  quadro('Glosado e recuperado, por mês do exame', '', colunas(M, [['Glosado', AMBAR, porMes(L, 'glo', M)], ['Recuperado', VERDE, porMes(L, 'rec', M)]])) +
-  `<div class="duas">${quadro('Motivos mais frequentes', 'Em número de exames; um exame com dois motivos conta nos dois', barras([...g.values()], AMBAR, nf, x => [['Exames', nf(x.v)], ['Glosado nesses exames', rs(x.valor)]]))}
-${quadro('Taxa de glosa por convênio', 'Valor glosado sobre o faturado', barras(taxa, AMBAR, v => pc(v, 1), x => [['Glosado', rs(x.glo)], ['Faturado', rs(x.fat)], ['Exames com glosa', nf(x.nglo)]]))}</div>`;
-}
-function convenios(L) {
-  const C = [['nome', 'Convênio', x => e(x.nome)], ['n', 'Exames', x => nf(x.n)], ['prod', 'Produzido', x => rs(x.prod)], ['fat', 'Faturado', x => rs(x.fat)],
-    ['receb', 'Recebido', x => rs(x.receb)], ['aberto', 'Em aberto', x => rs(x.aberto)], ['taxa', 'Glosa', x => pc(x.glo, x.fat)], ['prazo', 'Prazo médio', x => x.ndias ? `${nf(x.prazo)} dias` : '–']];
-  const l = nomear(grupo(L, 2), 'convenios', 'prod').map(x => ({...x, taxa: x.fat ? x.glo / x.fat : 0, prazo: x.ndias ? x.dias / x.ndias : 0}));
-  const t = soma(L), um = [...l].sort((a, b) => b.prod - a.prod)[0];
-  l.sort((a, b) => S.ord == 'nome' ? a.nome.localeCompare(b.nome, 'pt-BR') : b[S.ord] - a[S.ord]);
-  if (!um) return `<h1>Nenhum convênio com estes filtros</h1>`;
-  return `<h1>${e(um.nome)} responde por ${pc(um.prod, t.prod)} do valor produzido</h1>
-<p class="lead">Exames feitos ${textoPeriodo()}. Toque no nome de uma coluna para ordenar. O prazo médio vai do envio ao último recebimento.</p>
-<section class="quadro"><div class="rol" style="margin:0"><table class="stack"><thead><tr>${C.map(([k, n], i) => `<th${i ? ' class="n"' : ''}${S.ord == k ? ` aria-sort="${i ? 'descending' : 'ascending'}"` : ''}><button data-ord="${k}">${n}${S.ord == k ? (i ? ' ↓' : ' ↑') : ''}</button></th>`).join('')}</tr></thead>
-<tbody>${l.map(x => `<tr>${C.map(([, n, f], i) => `<td${i ? ' class="n"' : ''} data-l="${n}">${f(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`;
-}
-const parametros = () => {
-  const M = periodo(), p = {de: M[0], ate: M.at(-1), unidade: R.unidades[S.uni], convenio: R.convenios[S.conv]?.[0], modalidade: R.modalidades[S.mod], tipo: S.tipo, situacao: S.sit, q: S.q.trim()};
-  return new URLSearchParams(Object.entries(p).filter(x => x[1]));
-};
-function exames() {
-  setTimeout(listar);
-  return `<h1>Exames</h1><p class="lead">Localize exames por situação, sem dados do paciente. Use o accession number para abrir o caso no sistema.</p>
-<div class="row"><label class="cresce">Buscar<input id="q" type="search" autocomplete="off" placeholder="Accession, lote, código do exame ou procedimento" value="${e(S.q)}"></label>
-<label>Situação<select id="sit">${SITEX.map(([k, n]) => `<option value="${k}"${S.sit == k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
-${window.PREVIA ? '' : '<a class="botao fim" id="csv" download>Baixar para Excel</a>'}</div>
-<section class="quadro" id="lista" aria-live="polite"><p>Carregando…</p></section>`;
-}
-async function listar() {
-  const eu = ++vez, p = parametros();
-  if ($('csv')) $('csv').href = `api/exames.csv?${p}`;
-  p.set('pagina', S.p);
-  let r;
-  try {r = await (window.buscarExames || (async p => {const r = await fetch(`api/exames?${p}`); if (!r.ok) throw 0; return r.json()}))(p)}
-  catch {r = null}
-  if (eu != vez || !$('lista')) return; // chegou uma busca mais nova, ou a pessoa mudou de página
-  if (!r) {$('lista').innerHTML = '<p>Não foi possível buscar os exames. Tente de novo em instantes.</p>'; return}
-  const ps = Math.max(1, Math.ceil(r.total / 50)), cab = ['Data', 'Exame', 'Convênio', 'Lote e envio', 'Produzido', 'Glosado', 'Recebido'];
-  $('lista').innerHTML = `<p><b>${exs(r.total)}</b>, somando ${rs(r.valor)}</p>` + (r.total ? `<div class="rol"><table class="stack"><thead><tr>${cab.map((c, i) => `<th${i > 3 ? ' class="n"' : ''}>${c}</th>`).join('')}</tr></thead><tbody>${r.exames.map(x => `<tr>${[
-    dt(x.data_exame), `${e(x.procedimento)}<br><span class="mut">${e(x.accession_no || x.id_exame)}, ${e(x.unidade || 'Sem unidade')}</span>`, e(x.convenio),
-    x.status_faturamento == 'Faturado' ? `Lote ${e(x.numero_lote)}<br><span class="mut">${x.data_envio_convenio ? 'enviado em ' + dt(x.data_envio_convenio) : 'não enviado'}</span>` : `Sem lote${x.ultimo_motivo_situacao ? `<br><span class="mut">${e(x.ultimo_motivo_situacao)}</span>` : ''}`,
-    rs(x.valor_produzido), x.valor_glosado ? rs(x.valor_glosado) + (x.motivo_glosa ? `<br><span class="mut" style="white-space:normal">${e(x.motivo_glosa)}</span>` : '') : '–', x.valor_recebido ? rs(x.valor_recebido) : '–'
-  ].map((c, i) => `<td class="${i > 3 ? 'n' : i ? '' : 'd'}" data-l="${cab[i]}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-<div class="row"><button data-p="-1"${S.p < 2 ? ' disabled' : ''}>Anterior</button><span>Página ${nf(S.p)} de ${nf(ps)}</span><button data-p="1"${S.p >= ps ? ' disabled' : ''}>Próxima</button></div>` : '');
+function faturamento(F) {
+  const T = D.faturamento, c = T.col, base = linhas(T, F, ['unidade', 'convenio', 'exame', 'procedimento']).filter(i => F.faturado === '' || c.faturado[i] == F.faturado);
+  const env = i => T.dic.envio[c.envio[i]], fat = i => c.faturado[i] ? c.produzido[i] : 0;
+  const L = F.envio === '' ? base : base.filter(i => F.envio == 'nao' ? c.envio[i] < 0 : env(i)?.startsWith(F.envio));
+  const s = k => somar(L, i => c[k][i]), t = somar(L, fat), qtd = L.filter(i => c.faturado[i]).length, glosado = s('glosado'), perda = s('perda');
+  // Os quatro cartões do mês seguem as medidas do Power BI e não dependem do mês de envio escolhido.
+  const ant = dia(hoje.slice(0, 8) + '01', -1).slice(0, 7), nome = mes(hoje);
+  const fMes = somar(base.filter(i => mesAtual(env(i))), fat), vMes = somar(base.filter(i => mesAtual(T.dic.vencimento[c.vencimento[i]])), fat), pAnt = somar(base.filter(i => T.dic.data[c.data[i]]?.startsWith(ant)), i => c.produzido[i]);
+  const porEnvio = agrupar(T, L, 'envio', fat).filter(x => x.k), meses = new Map;
+  for (const x of porEnvio) {const k = x.k.slice(0, 7), m = meses.get(k) || {k, v: 0, n: 0}; m.v += x.v; m.n += x.n; meses.set(k, m)}
+  const lm = [...meses.values()].sort((a, b) => a.k < b.k ? -1 : 1), lt = {nome: 'Valor faturado', f: x => rs(x.v, 2)}, ds = porEnvio.map(x => x.k).sort();
+  const parte = x => `${rs(x.v)} <b>${pc(x.v, t)}</b>`, pos = l => l.filter(x => x.v);
+  $('selecao').innerHTML = `<b>SELEÇÃO:</b> ${ds.length ? `Envio ao convênio: ${dc(ds[0])} - ${dc(ds.at(-1))}` : 'exames ainda não enviados'}`;
+  return `<div class="cartoes">${cartao('dinheiro', 'Valor Faturado', rs(t))}${cartao('recebido', 'Valor Recebido', rs(s('recebido')))}${cartao('glosa', 'Valor Glosado', `${rs(glosado)} <small>(${pc(glosado, t, 1)})</small>`)}${cartao('perda', 'Valor Perda', `${rs(perda)} <small>(${pc(perda, t, 1)})</small>`)}${cartao('recuperado', 'Valor Recuperado', rs(s('recuperado')))}${cartao('ticket', 'Ticket Médio', rs(div(t, qtd), 2))}</div>
+<div class="cartoes q">${cartao('dinheiro', `Valor Faturado - Mês Atual (${nome})`, rs(fMes), 'escuro')}${cartao('previsao', `Previsão de Faturamento - Mês Atual (${nome})`, rs(vMes), 'escuro')}${cartao('relogio', `A Receber - Mês Atual (${nome})`, rs(fMes - vMes), 'escuro')}${cartao('producao', `Valor Produzido - Mês Anterior (${mes(ant + '-01')})`, rs(pAnt), 'escuro')}</div>
+<div class="grade">${quadro('g8', 'calendario', 'Valor Faturado por mês/ano', `<div style="overflow-x:auto;flex:1;display:flex">${lm.length ? colunas(lm, {campo: 'envio', nome: k => `${mes(k)} ${k.slice(0, 4)}`}).replace('class="cols"', `class="cols mm" style="flex:1 0 ${lm.length * 70}px;gap:6px"`) : VAZIO}</div>`)}
+${quadro('g4', 'calendario', `Valor Faturado por dia no mês atual (${nome})`, area('dia', porEnvio.filter(x => mesAtual(x.k)).sort((a, b) => a.k < b.k ? -1 : 1).map(x => ({x: String(+x.k.slice(8)), v: x.v, dica: dica(longa(x.k), [['Valor faturado', rs(x.v, 2)], ['Exames', nf(x.n)]])})), 'alta'))}
+${quadro('g4', 'exame', 'Valor Faturado por Exame', colunas(pos(agrupar(T, L, 'exame', fat)), {campo: 'exame', cor, total: t}))}
+${quadro('g4', 'local', 'Valor Faturado por Unidade', barras(pos(agrupar(T, L, 'unidade', fat)), {campo: 'unidade', nome: local, texto: parte, total: lt, rot: '27%'}))}
+${quadro('g4', 'convenio', 'Valor Faturado por Convênio', barras(pos(agrupar(T, L, 'convenio', fat)), {campo: 'convenio', texto: parte, total: lt}))}
+${quadro('g7', 'glosa', 'Valor Faturado por Motivo Glosa', barras(agrupar(T, L.filter(i => c.motivo[i] >= 0), 'motivo', fat), {texto: x => `${rs(x.v)} <b>${pc(x.v, t, 2)}</b>`, total: lt, rot: '46%'}))}
+${quadro('g5', 'procedimento', 'Valor Faturado por Procedimento', barras(pos(agrupar(T, L, 'procedimento', fat)).slice(0, 100), {campo: 'procedimento', texto: x => `${rs(x.v)} (${pc(x.v, t)})`, total: lt}))}
+${tabela(T, L, [['envio', 'Envio', dt], ['vencimento', 'Vencimento', dt], ['unidade', 'Local', local], ['paciente', 'Paciente'], ['convenio', 'Convênio'], ['exame', 'Exame'], ['procedimento', 'Procedimento'], ['produzido', 'Valor Faturado', (x, i) => rs(fat(i), 2), true, fat]], 'Exames')}</div>`;
 }
 
-/* estrutura */
-const textoPeriodo = () => {const M = periodo(); return M.length == 1 ? `em ${ml(M[0])}` : `de ${ml(M[0])} a ${ml(M.at(-1))}`};
-function filtros() {
-  const anos = [...new Set(MM.map(m => m.slice(0, 4)))].reverse(), op = (l, v) => l.map(([k, n]) => `<option value="${k}"${String(v) === String(k) ? ' selected' : ''}>${e(n)}</option>`).join('');
-  const sel = (id, n, l, on) => `<label>${n}<select id="f-${id}" data-f="${id}"${on ? ' class="on"' : ''}>${op(l, S[id])}</select></label>`;
-  $('filtros').innerHTML = sel('per', 'Período do exame', [['3', 'Últimos 3 meses'], ['6', 'Últimos 6 meses'], ['12', 'Últimos 12 meses'], ['24', 'Últimos 24 meses'], ...anos.map(a => [a, a]), ['tudo', 'Todo o período']], S.per != '12') +
-    sel('uni', 'Unidade', [['', 'Todas'], ...R.unidades.map((n, i) => [i, n])], S.uni !== '') + sel('mod', 'Modalidade', [['', 'Todas'], ...R.modalidades.map((n, i) => [i, n])], S.mod !== '') +
-    sel('tipo', 'Atendimento', [['', 'Todos'], ['Plano', 'Plano'], ['Particular', 'Particular']], S.tipo) + sel('conv', 'Convênio', [['', 'Todos'], ...R.convenios.map((c, i) => [i, c[0]])], S.conv !== '') +
-    `<button type="button" id="limpar">Limpar</button>`;
+/* filtros e estrutura */
+function filtros(pag) {
+  const T = D[pag], F = S[pag], ord = l => [...l].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const cx = (k, icone, n, c) => `<label for="f-${k}">${ic(icone)}${n}${c}</label>`;
+  const sel = (k, icone, n, l, padrao = '') => cx(k, icone, n, `<select id="f-${k}" data-f="${k}"${F[k] !== padrao ? ' class="on"' : ''}>${l.map(([v, t]) => `<option value="${e(v)}"${F[k] === v ? ' selected' : ''}>${e(t)}</option>`).join('')}</select>`);
+  const lista = (k, icone, n, nome = x => x) => sel(k, icone, n, [['', 'Todos'], ...ord(T.dic[k]).map(x => [x, nome(x)])]);
+  const data = (k, n, v) => cx(k, 'calendario', n, `<input type="date" id="f-${k}" data-f="${k}" value="${F[k] || v}" min="${T.dic.data[0]}" max="${T.dic.data.at(-1)}">`);
+  const pac = cx('paciente', 'paciente', 'Paciente', `<input id="f-paciente" data-f="paciente" autocomplete="off" placeholder="Primeiro nome" value="${e(F.paciente)}"${F.paciente ? ' class="on"' : ''}>`);
+  const meses = pag == 'faturamento' ? [...new Set(T.dic.envio.map(d => d.slice(0, 7)))].reverse() : [];
+  $('filtros').innerHTML = (pag == 'producao'
+    ? sel('periodo', 'calendario', 'Período', [['mes', 'Mês Atual'], ['livre', 'Personalizado']], 'mes') + (F.periodo == 'livre' ? data('de', 'De', T.dic.data[0]) + data('ate', 'Até', T.dic.data.at(-1)) : '') + lista('unidade', 'local', 'Local', local) + lista('tipo', 'tipo', 'Tipo')
+    : sel('envio', 'calendario', 'Mês de Envio', [['', 'Todos'], ['nao', 'Não enviado'], ...meses.map(m => [m, `${mes(m)} de ${m.slice(0, 4)}`])]) + lista('unidade', 'local', 'Local', local) + sel('faturado', 'status', 'Status', [['', 'Todos'], ['1', 'Faturado'], ['0', 'Não faturado']])) +
+    lista('convenio', 'convenio', 'Convênio') + lista('exame', 'exame', 'Exame') + lista('procedimento', 'procedimento', 'Procedimento') + pac + `<button type="button" id="limpar">${ic('limpar')}Limpar</button>`;
 }
-function mostrar() {
-  const a = PAG.find(p => p[0] == location.hash.slice(1)) || PAG[0];
-  $('menu').innerHTML = PAG.map(p => `<a href="#${p[0]}"${p == a ? ' aria-current="page"' : ''}>${p[1]}</a>`).join('');
-  document.title = `${a[1]} | Portal Diagnostik`;
-  $('dica').hidden = true;
-  filtros();
-  $('pagina').innerHTML = a[2](filtradas());
+function conteudo() {$('dica').hidden = true; const p = qual(); $('pagina').innerHTML = PAG[p][1](S[p]); desenhar()}
+function mostrar(foco) {
+  const p = qual();
+  $('menu').innerHTML = Object.entries(PAG).map(([k, x]) => `<a href="#${k}"${k == p ? ' aria-current="page"' : ''}>${ic(k)}${x[0]}</a>`).join('') + (/^https:/.test(animati) ? `<a class="fora" href="${e(animati)}" target="_blank" rel="noopener">${ic('link')}Animati</a>` : '');
+  document.title = `${PAG[p][0]} | Painel de Resultados`;
+  filtros(p); conteudo();
+  if (foco) document.querySelector(foco)?.focus({preventScroll: true});
+}
+function relogio() {
+  if (!D) return;
+  const m = Math.max(0, Math.floor((Date.now() - new Date(D.atualizado)) / 6e4)), h = Math.floor(m / 60), d = Math.floor(h / 24), t = (n, s) => `Última atualização há ${n} ${s}${n > 1 ? 's' : ''}`;
+  $('atualizado').innerHTML = ic('relogio') + (m < 1 ? 'Atualizado agora' : m < 60 ? t(m, 'minuto') : h < 24 ? t(h, 'hora') : t(d, 'dia'));
+  $('atualizado').title = new Date(D.atualizado).toLocaleString('pt-BR');
+}
+function iniciar(d) {
+  D = d; hoje = d.atualizado.slice(0, 10);
+  // Um valor escolhido no filtro pode não existir mais depois de uma atualização.
+  for (const p in PAG) for (const k in S[p]) if (d[p].dic[k] && !['data', 'envio', 'paciente'].includes(k) && S[p][k] !== '' && !d[p].dic[k].includes(S[p][k])) S[p][k] = '';
+  $('demo').hidden = !d.demo; relogio(); mostrar();
 }
 async function carregar() {
-  let r, est;
   try {
-    r = await fetch('api/resumo');
-    const j = await r.json();
+    const est = await (await fetch('api/estado')).json();
+    animati = est.animati || '';
+    $('falha').hidden = !est.falha;
+    if (est.falha) $('falha').textContent = `A atualização de ${new Date(est.falha).toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'})} falhou. Os números são da última que deu certo.`;
+    if (D && est.atualizado == D.atualizado) return;
+    const r = await fetch('api/dados'), j = await r.json();
     if (!r.ok) throw j.erro;
-    est = JSON.parse(r.headers.get('X-Portal')); R = j;
+    iniciar(j);
   } catch (x) {
-    if (!R) $('pagina').innerHTML = `<p>${e(typeof x == 'string' ? x : 'Não foi possível carregar os dados. O servidor do portal está ligado?')}</p>`;
-    else {$('falha').textContent = 'O portal não respondeu à última checagem. Os números abaixo podem estar atrasados.'; $('falha').hidden = false}
-    return;
+    const t = typeof x == 'string' ? x : 'Não foi possível carregar os dados. O servidor do portal está ligado?';
+    if (D) {$('falha').textContent = 'O portal não respondeu à última checagem. Os números podem estar atrasados.'; $('falha').hidden = false} else $('pagina').innerHTML = `<p>${e(t)}</p>`;
   }
-  iniciar(R, est);
-}
-function iniciar(r, est) {
-  // A posição de um nome nas listas pode mudar de uma atualização para outra: os filtros seguem o nome.
-  const nomes = window.nomesFiltro?.() || {};
-  R = r; MM = [...new Set(R.linhas.map(l => l[0]))].sort();
-  for (const [k, d] of [['uni', 'unidades'], ['mod', 'modalidades'], ['conv', 'convenios']]) {
-    const i = nomes[k] == null ? -1 : R[d].findIndex(x => (Array.isArray(x) ? x[0] : x) == nomes[k]);
-    S[k] = i < 0 ? '' : i;
-  }
-  window.nomesFiltro = () => ({uni: R.unidades[S.uni], mod: R.modalidades[S.mod], conv: R.convenios[S.conv]?.[0]});
-  const h = s => `${dt(s.slice(0, 10))} às ${s.slice(11, 16)}`;
-  $('atualizado').textContent = `Dados de ${h(est.atualizado)}`;
-  $('demo').hidden = est.demo != '1';
-  $('falha').hidden = !est.falha;
-  if (est.falha) $('falha').textContent = `A atualização de ${h(est.falha)} falhou. Os números são de ${h(est.atualizado)}.`;
-  $('nota').textContent = 'Uso interno. Os períodos seguem a data do exame. Faturado é todo exame que está em um lote, mesmo antes do envio ao convênio.';
-  mostrar();
 }
 $('filtros').onsubmit = x => x.preventDefault();
-$('filtros').onchange = x => {const f = x.target.dataset.f; S[f] = x.target.value; S.p = 1; mostrar(); $('f-' + f).focus()};
-$('filtros').onclick = x => {if (x.target.id == 'limpar') {Object.assign(S, {per: '12', uni: '', tipo: '', mod: '', conv: '', p: 1}); mostrar(); $('limpar').focus()}};
-$('menu').onclick = $('pagina').onclick = x => {
-  const a = x.target.closest('a[href^="#"]'), o = x.target.dataset.ord, p = x.target.dataset.p;
-  if (a) {x.preventDefault(); S.p = 1; if (a.dataset.sit) S.sit = a.dataset.sit; if (location.hash.slice(1) == a.hash.slice(1)) mostrar(); else location.hash = a.hash}
-  if (o) {S.ord = o; mostrar(); document.querySelector(`[data-ord=${o}]`).focus()}
-  if (p) {S.p += +p; listar().then(() => $('lista').scrollIntoView())}
-};
+$('filtros').onchange = x => {const f = x.target.dataset.f; if (!f || f == 'paciente') return; const F = S[qual()]; F[f] = x.target.value; F.p = 1; mostrar('#f-' + f)};
 let espera;
-$('pagina').oninput = x => {if (x.target.id == 'q') {S.q = x.target.value; S.p = 1; clearTimeout(espera); espera = setTimeout(listar, 300)}
-  if (x.target.id == 'sit') {S.sit = x.target.value; S.p = 1; listar()}};
-addEventListener('hashchange', () => {if (R) {mostrar(); scrollTo(0, 0)}});
+$('filtros').oninput = x => {if (x.target.id == 'f-paciente') {const F = S[qual()]; F.paciente = x.target.value; F.p = 1; clearTimeout(espera); espera = setTimeout(conteudo, 250)}};
+$('filtros').onclick = x => {if (x.target.closest('#limpar')) {const p = qual(); S[p] = limpos[p](); mostrar('#limpar')}};
+$('pagina').onclick = x => {
+  const b = x.target.closest('button'), F = S[qual()];
+  if (!b) return;
+  if (b.dataset.campo) {const {campo, valor} = b.dataset; F[campo] = F[campo] === valor ? '' : valor; F.p = 1; mostrar(`[data-campo="${campo}"][data-valor="${CSS.escape(valor)}"]`)}
+  if (b.dataset.ord) {F.cresce = F.ord == b.dataset.ord ? !F.cresce : false; F.ord = b.dataset.ord; F.p = 1; conteudo(); document.querySelector(`[data-ord=${F.ord}]`).focus({preventScroll: true})}
+  if (b.dataset.p) {F.p += +b.dataset.p; conteudo(); $('tabela').scrollIntoView()}
+};
+addEventListener('hashchange', () => {if (D) {mostrar(); scrollTo(0, 0)}});
+let largura = innerWidth;
+addEventListener('resize', () => {if (innerWidth != largura) {largura = innerWidth; desenhar()}});
 const ver = x => {
   const a = x.target.closest?.('[data-dica]'), d = $('dica');
   if (!a) {d.hidden = true; return}
@@ -213,13 +251,12 @@ const ver = x => {
   d.style.left = Math.max(8, Math.min(X + 14, innerWidth - d.offsetWidth - 8)) + 'px';
   d.style.top = Math.max(8, Math.min(Y + 14, innerHeight - d.offsetHeight - 8)) + 'px';
 };
-document.addEventListener('pointermove', ver);
-document.addEventListener('focusin', ver);
-document.addEventListener('pointerdown', ver);
-if (window.PREVIA) iniciar(PREVIA.resumo, PREVIA.estado);
+for (const t of ['pointermove', 'focusin', 'pointerdown']) document.addEventListener(t, ver);
+setInterval(relogio, 6e4);
+if (window.PREVIA) iniciar(PREVIA);
 else {
   carregar();
   // Os dados mudam a cada hora; quem deixa a aba aberta recebe os novos sem recarregar.
-  setInterval(() => {if (!document.hidden && document.activeElement?.id != 'q') carregar()}, 10 * 60e3);
+  setInterval(() => {if (!document.hidden && document.activeElement?.id != 'f-paciente') carregar()}, 5 * 60e3);
 }
 }
