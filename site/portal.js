@@ -28,17 +28,18 @@ const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONE[n
 let D, hoje, S, animati = '', usuario = ''; // dados, dia da última atualização, filtros de cada página endereço do Animati e quem entrou
 const PAG = {producao: ['Produção', producao], faturamento: ['Faturamento', faturamento]};
 const limpos = {
-  producao: () => ({periodo: 'mes', de: '', ate: '', unidade: '', tipo: '', convenio: '', exame: '', procedimento: '', paciente: '', ord: 'data', cresce: false, p: 1}),
-  faturamento: () => ({envio: '', unidade: '', convenio: '', exame: '', procedimento: '', faturado: '', paciente: '', ord: 'envio', cresce: false, p: 1})};
+  producao: () => ({periodo: 'mes', de: '', ate: '', unidade: [], tipo: [], convenio: [], exame: [], procedimento: [], paciente: '', ord: 'data', cresce: false, p: 1}),
+  faturamento: () => ({envio: [], unidade: [], convenio: [], exame: [], procedimento: [], faturado: [], paciente: '', ord: 'envio', cresce: false, p: 1})};
 S = {producao: limpos.producao(), faturamento: limpos.faturamento()};
 const qual = () => location.hash == '#faturamento' ? 'faturamento' : 'producao';
 
 /* contas */
 function linhas(T, F, campos) { // números das linhas que passam nos filtros da página
   const testes = [];
-  for (const c of campos) if (F[c] !== '') {const k = T.dic[c].indexOf(F[c]), v = T.col[c]; testes.push(i => v[i] == k)}
-  if (F.paciente.trim()) {
-    const q = F.paciente.trim().toUpperCase(), ok = T.dic.paciente.map(x => x.startsWith(q)), v = T.col.paciente;
+  for (const c of campos) if (F[c].length) {const k = new Set(F[c].map(x => T.dic[c].indexOf(x))), v = T.col[c]; testes.push(i => k.has(v[i]))}
+  const nomes = F.paciente.toUpperCase().split(/[,;]/).map(x => x.trim()).filter(x => x);
+  if (nomes.length) {
+    const ok = T.dic.paciente.map(x => nomes.some(q => x.startsWith(q))), v = T.col.paciente;
     testes.push(i => ok[v[i]]);
   }
   const r = [];
@@ -63,7 +64,7 @@ const cartao = (icone, t, v, c = '') => `<div class="num ${c}">${ic(icone)}<span
 const dica = (t, l) => e(`<b>${e(t)}</b>` + l.map(([n, v, c]) => `<div>${c ? `<i style="background:${c}"></i>` : ''}<span>${e(n)}</span><b>${e(v)}</b></div>`).join(''));
 // Um item de gráfico que, clicado, filtra a página, como no Power BI.
 const item = (campo, x, conteudo, detalhe) => campo && x.k != null
-  ? `<button class="f" data-campo="${campo}" data-valor="${e(x.k)}" aria-pressed="${S[qual()][campo] === x.k}" data-dica="${detalhe}">${conteudo}</button>` : `<div data-dica="${detalhe}">${conteudo}</div>`;
+  ? `<button class="f" data-campo="${campo}" data-valor="${e(x.k)}" aria-pressed="${S[qual()][campo].includes(x.k)}" data-dica="${detalhe}">${conteudo}</button>` : `<div data-dica="${detalhe}">${conteudo}</div>`;
 function colunas(l, {campo, nome = x => x, cor: c = () => 'var(--azul)', total, valor = rs}) {
   if (!l.length) return VAZIO;
   const m = Math.max(...l.map(x => x.v), 1);
@@ -113,7 +114,7 @@ function tabela(T, L, cols, titulo) { // cols: [campo, rótulo, formato, é valo
   // nos textos, a ordem do dicionário é a dos caracteres; a posição por idioma põe os acentos no lugar
   if (T.dic[F.ord]) {const o = T.dic[F.ord].map((x, i) => [x, i]).sort((a, b) => a[0].localeCompare(b[0], 'pt-BR')), pos = []; o.forEach((x, i) => pos[x[1]] = i); pos[-1] = -1; l.sort((a, b) => s * (pos[c[a]] - pos[c[b]]) || b - a)}
   return `<section class="quadro g12" id="tabela"><h2>${ic('tabela')}${titulo}</h2>${l.length ? `<div class="rol"><table class="stack"><thead><tr>${cols.map(([k, n, , num]) => `<th${num ? ' class="n"' : ''}${F.ord == k ? ` aria-sort="${F.cresce ? 'ascending' : 'descending'}"` : ''}><button data-ord="${k}">${n}${F.ord == k ? (F.cresce ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}</tr></thead>
-<tbody>${l.slice((F.p - 1) * 50, F.p * 50).map(i => `<tr>${cols.map(([k, n, f, num]) => {const x = T.dic[k] ? T.dic[k][T.col[k][i]] : T.col[k][i]; return `<td class="${num ? 'n' : f == dt ? 'd' : ''}" data-l="${n}">${e(f ? f(x, i) : x)}</td>`}).join('')}</tr>`).join('')}</tbody>
+<tbody>${l.slice((F.p - 1) * 50, F.p * 50).map(i => `<tr>${cols.map(([k, n, f, num]) => {const x = T.dic[k] ? T.dic[k][T.col[k][i]] : T.col[k][i]; return `<td class="${num ? 'n' : f == dt ? 'd' : ''}" data-l="${n}">${k == 'exame' ? `<i class="ponto" style="background:${cor(x)}"></i>` : ''}${e(f ? f(x, i) : x)}</td>`}).join('')}</tr>`).join('')}</tbody>
 <tfoot><tr><td colspan="${cols.length - 1}">Total</td><td class="n">${rs(somar(l, i => v[4] ? v[4](i) : T.col[v[0]][i]), 2)}</td></tr></tfoot></table></div>
 <div class="pag"><button data-p="-1"${F.p < 2 ? ' disabled' : ''}>Anterior</button><span>Página ${nf(F.p)} de ${nf(ps)}, ${nf(l.length)} linhas</span><button data-p="1"${F.p >= ps ? ' disabled' : ''}>Próxima</button></div>` : VAZIO}</section>`;
 }
@@ -155,9 +156,9 @@ ${Object.keys(COR).map(x => {
 ${tabela(T, L, [['data', 'Data', dt], ['unidade', 'Local', local], ['exame', 'Exame'], ['procedimento', 'Procedimento'], ['paciente', 'Paciente'], ['convenio', 'Convênio'], ['tipo', 'Tipo'], ['valor', 'Valor', x => rs(x, 2), true]], 'Atendimentos')}</div>`;
 }
 function faturamento(F) {
-  const T = D.faturamento, c = T.col, base = linhas(T, F, ['unidade', 'convenio', 'exame', 'procedimento']).filter(i => F.faturado === '' || c.faturado[i] == F.faturado);
+  const T = D.faturamento, c = T.col, base = linhas(T, F, ['unidade', 'convenio', 'exame', 'procedimento']).filter(i => !F.faturado.length || F.faturado.includes(String(c.faturado[i])));
   const env = i => T.dic.envio[c.envio[i]], fat = i => c.faturado[i] ? c.produzido[i] : 0;
-  const L = F.envio === '' ? base : base.filter(i => F.envio == 'nao' ? c.envio[i] < 0 : env(i)?.startsWith(F.envio));
+  const L = F.envio.length ? base.filter(i => F.envio.includes(env(i)?.slice(0, 7) ?? 'nao')) : base;
   const s = k => somar(L, i => c[k][i]), t = somar(L, fat), qtd = L.filter(i => c.faturado[i]).length, glosado = s('glosado'), perda = s('perda');
   // Os quatro cartões do mês seguem as medidas do Power BI e não dependem do mês de envio escolhido.
   const ant = dia(hoje.slice(0, 8) + '01', -1).slice(0, 7), nome = mes(hoje);
@@ -180,17 +181,28 @@ ${tabela(T, L, [['envio', 'Envio', dt], ['vencimento', 'Vencimento', dt], ['unid
 }
 
 /* filtros e estrutura */
+const escolha = (F, k, nome) => !F[k].length ? 'Todos' : F[k].length == 1 ? nome(F[k][0]) : `${F[k].length} selecionados`;
+const nomes = {}; // campo: função que dá o texto de cada opção
+function varios(k, icone, n, l) { // filtro em que dá para marcar mais de uma opção; l: [[valor, texto]]
+  const F = S[qual()], t = new Map(l);
+  nomes[k] = v => t.get(v) ?? v;
+  return `<div class="campo"><span class="rot" id="r-${k}">${ic(icone)}${n}</span><button type="button" class="abre${F[k].length ? ' on' : ''}" id="f-${k}" aria-expanded="false" aria-labelledby="r-${k} f-${k}">${e(escolha(F, k, nomes[k]))}</button>
+<div class="lista" role="group" aria-labelledby="r-${k}" hidden>${l.length > 8 ? `<input class="busca" aria-label="Procurar em ${n}" placeholder="Procurar" autocomplete="off">` : ''}<div class="opcoes">${l.map(([v, x]) => `<label><input type="checkbox" data-f="${k}" value="${e(v)}"${F[k].includes(v) ? ' checked' : ''}><span>${e(x)}</span></label>`).join('')}</div><button type="button" class="zera" data-zera="${k}">Limpar seleção</button></div></div>`;
+}
+function fechar(menos) {
+  for (const l of document.querySelectorAll('.lista:not([hidden])')) if (l != menos) {l.hidden = true; l.previousElementSibling.setAttribute('aria-expanded', 'false')}
+}
 function filtros(pag) {
   const T = D[pag], F = S[pag], ord = l => [...l].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const cx = (k, icone, n, c) => `<label for="f-${k}">${ic(icone)}${n}${c}</label>`;
   const sel = (k, icone, n, l, padrao = '') => cx(k, icone, n, `<select id="f-${k}" data-f="${k}"${F[k] !== padrao ? ' class="on"' : ''}>${l.map(([v, t]) => `<option value="${e(v)}"${F[k] === v ? ' selected' : ''}>${e(t)}</option>`).join('')}</select>`);
-  const lista = (k, icone, n, nome = x => x) => sel(k, icone, n, [['', 'Todos'], ...ord(T.dic[k]).map(x => [x, nome(x)])]);
+  const lista = (k, icone, n, nome = x => x) => varios(k, icone, n, ord(T.dic[k]).map(x => [x, nome(x)]));
   const data = (k, n, v) => cx(k, 'calendario', n, `<input type="date" id="f-${k}" data-f="${k}" value="${F[k] || v}" min="${T.dic.data[0]}" max="${T.dic.data.at(-1)}">`);
-  const pac = cx('paciente', 'paciente', 'Paciente', `<input id="f-paciente" data-f="paciente" autocomplete="off" placeholder="Primeiro nome" value="${e(F.paciente)}"${F.paciente ? ' class="on"' : ''}>`);
+  const pac = cx('paciente', 'paciente', 'Paciente', `<input id="f-paciente" data-f="paciente" autocomplete="off" placeholder="Ex.: Ana, Bruno" title="Primeiro nome. Para mais de um, separe com vírgula." value="${e(F.paciente)}"${F.paciente ? ' class="on"' : ''}>`);
   const meses = pag == 'faturamento' ? [...new Set(T.dic.envio.map(d => d.slice(0, 7)))].reverse() : [];
   $('filtros').innerHTML = (pag == 'producao'
     ? sel('periodo', 'calendario', 'Período', [['mes', 'Mês Atual'], ['livre', 'Personalizado']], 'mes') + (F.periodo == 'livre' ? data('de', 'De', T.dic.data[0]) + data('ate', 'Até', T.dic.data.at(-1)) : '') + lista('unidade', 'local', 'Local', local) + lista('tipo', 'tipo', 'Tipo')
-    : sel('envio', 'calendario', 'Mês de Envio', [['', 'Todos'], ['nao', 'Não enviado'], ...meses.map(m => [m, `${mes(m)} de ${m.slice(0, 4)}`])]) + lista('unidade', 'local', 'Local', local) + sel('faturado', 'status', 'Status', [['', 'Todos'], ['1', 'Faturado'], ['0', 'Não faturado']])) +
+    : varios('envio', 'calendario', 'Mês de Envio', [['nao', 'Não enviado'], ...meses.map(m => [m, `${mes(m)} de ${m.slice(0, 4)}`])]) + lista('unidade', 'local', 'Local', local) + varios('faturado', 'status', 'Status', [['1', 'Faturado'], ['0', 'Não faturado']])) +
     lista('convenio', 'convenio', 'Convênio') + lista('exame', 'exame', 'Exame') + lista('procedimento', 'procedimento', 'Procedimento') + pac + `<button type="button" id="limpar">${ic('limpar')}Limpar</button>`;
 }
 function conteudo() {$('dica').hidden = true; const p = qual(); $('pagina').innerHTML = PAG[p][1](S[p]); desenhar()}
@@ -212,7 +224,7 @@ function relogio() {
 function iniciar(d) {
   D = d; hoje = d.atualizado.slice(0, 10);
   // Um valor escolhido no filtro pode não existir mais depois de uma atualização.
-  for (const p in PAG) for (const k in S[p]) if (d[p].dic[k] && !['data', 'envio', 'paciente'].includes(k) && S[p][k] !== '' && !d[p].dic[k].includes(S[p][k])) S[p][k] = '';
+  for (const p in PAG) for (const k in S[p]) if (Array.isArray(S[p][k]) && d[p].dic[k] && k != 'envio') S[p][k] = S[p][k].filter(x => d[p].dic[k].includes(x));
   $('demo').hidden = !d.demo; relogio(); mostrar();
 }
 async function carregar() {
@@ -242,14 +254,39 @@ const escuro = () => document.documentElement.dataset.tema == 'escuro';
 $('tema').onclick = () => {tema(!escuro()); try {localStorage.setItem('tema', escuro() ? 'escuro' : '')} catch {}};
 tema(escuro());
 $('filtros').onsubmit = x => x.preventDefault();
-$('filtros').onchange = x => {const f = x.target.dataset.f; if (!f || f == 'paciente') return; const F = S[qual()]; F[f] = x.target.value; F.p = 1; mostrar('#f-' + f)};
+$('filtros').onchange = x => {
+  const f = x.target.dataset.f, F = S[qual()];
+  if (!f || f == 'paciente') return;
+  F.p = 1;
+  if (x.target.type != 'checkbox') {F[f] = x.target.value; mostrar('#f-' + f); return}
+  // a lista continua aberta, para marcar várias de uma vez
+  F[f] = x.target.checked ? [...F[f], x.target.value] : F[f].filter(v => v != x.target.value);
+  rotular(f); conteudo();
+};
+function rotular(f) {const F = S[qual()], b = $('f-' + f); b.textContent = escolha(F, f, nomes[f]); b.classList.toggle('on', F[f].length > 0)}
+const simples = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 let espera;
-$('filtros').oninput = x => {if (x.target.id == 'f-paciente') {const F = S[qual()]; F.paciente = x.target.value; F.p = 1; clearTimeout(espera); espera = setTimeout(conteudo, 250)}};
-$('filtros').onclick = x => {if (x.target.closest('#limpar')) {const p = qual(); S[p] = limpos[p](); mostrar('#limpar')}};
+$('filtros').oninput = x => {
+  if (x.target.className == 'busca') {const q = simples(x.target.value); for (const l of x.target.nextElementSibling.children) l.hidden = !simples(l.textContent).includes(q)}
+  if (x.target.id == 'f-paciente') {const F = S[qual()]; F.paciente = x.target.value; F.p = 1; clearTimeout(espera); espera = setTimeout(conteudo, 250)}};
+$('filtros').onclick = x => {
+  const b = x.target.closest('button');
+  if (!b) return;
+  if (b.id == 'limpar') {const p = qual(); S[p] = limpos[p](); mostrar('#limpar')}
+  if (b.dataset.zera) {const k = b.dataset.zera, F = S[qual()]; F[k] = []; F.p = 1; for (const c of b.parentNode.querySelectorAll('[type=checkbox]')) c.checked = false; rotular(k); conteudo()}
+  if (b.classList.contains('abre')) {
+    const l = b.nextElementSibling;
+    l.hidden = !l.hidden; b.setAttribute('aria-expanded', !l.hidden); l.classList.remove('dir');
+    if (!l.hidden && l.getBoundingClientRect().right > document.documentElement.clientWidth - 8) l.classList.add('dir');
+  }
+};
+document.addEventListener('pointerdown', x => fechar(x.target.closest?.('.campo')?.querySelector('.lista')));
+document.addEventListener('focusin', x => fechar(x.target.closest?.('.campo')?.querySelector('.lista')));
+document.addEventListener('keydown', x => {if (x.key == 'Escape') {const l = document.querySelector('.lista:not([hidden])'); if (l) {fechar(); l.previousElementSibling.focus()}}});
 $('pagina').onclick = x => {
   const b = x.target.closest('button'), F = S[qual()];
   if (!b) return;
-  if (b.dataset.campo) {const {campo, valor} = b.dataset; F[campo] = F[campo] === valor ? '' : valor; F.p = 1; mostrar(`[data-campo="${campo}"][data-valor="${CSS.escape(valor)}"]`)}
+  if (b.dataset.campo) {const {campo, valor} = b.dataset; F[campo] = F[campo].includes(valor) ? F[campo].filter(v => v != valor) : [...F[campo], valor]; F.p = 1; mostrar(`[data-campo="${campo}"][data-valor="${CSS.escape(valor)}"]`)}
   if (b.dataset.ord) {F.cresce = F.ord == b.dataset.ord ? !F.cresce : false; F.ord = b.dataset.ord; F.p = 1; conteudo(); document.querySelector(`[data-ord=${F.ord}]`).focus({preventScroll: true})}
   if (b.dataset.p) {F.p += +b.dataset.p; conteudo(); $('tabela').scrollIntoView()}
 };
@@ -270,6 +307,6 @@ if (window.PREVIA) iniciar(PREVIA);
 else {
   carregar();
   // Os dados mudam a cada hora; quem deixa a aba aberta recebe os novos sem recarregar.
-  setInterval(() => {if (!document.hidden && document.activeElement?.id != 'f-paciente') carregar()}, 5 * 60e3);
+  setInterval(() => {if (!document.hidden && document.activeElement?.id != 'f-paciente' && !document.querySelector('.lista:not([hidden])')) carregar()}, 5 * 60e3);
 }
 }
