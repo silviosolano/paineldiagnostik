@@ -14,6 +14,7 @@ Com o Python 3.10 ou mais novo, na pasta do projeto, rode `python montar_prototi
 | `site/index.html` | menu, título, filtros e o espaço da página |
 | `site/estilo.css` | cores, letras e disposição; as cores dos exames ficam no começo |
 | `site/portal.js` | filtra, soma e desenha as páginas Produção e Faturamento |
+| `templates/entrar.html` | tela de login, usada só na versão com servidor |
 | `exemplo.py` | inventa os dados |
 | `base.py` | junta os dados num formato compacto, para o navegador filtrar na hora |
 | `montar_prototipo.py` | junta tudo numa versão que abre sem servidor |

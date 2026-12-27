@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>Entrar | Diagnostik</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icone.png">
+<link rel="stylesheet" href="estilo.css">
+</head><body class="entrar">
+<form method="post" action="entrar">
+<img src="logo.png" alt="Diagnostik, Diagnóstico por Imagem" width="318" height="101">
+<h1>Painel de Resultados</h1>
+{% if erro %}<p class="faixa alerta" role="alert">{{ erro }}</p>{% endif %}
+<label for="usuario">E-mail<input id="usuario" name="usuario" type="email" autocomplete="username" autocapitalize="none" required value="{{ usuario }}"{% if not usuario %} autofocus{% endif %}></label>
+<label for="senha">Senha<input id="senha" name="senha" type="password" autocomplete="current-password" required{% if usuario %} autofocus{% endif %}></label>
+<button>Entrar</button>
+</form>
+</body></html>
