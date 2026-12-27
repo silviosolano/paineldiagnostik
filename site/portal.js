@@ -72,7 +72,7 @@ function colunas(l, {campo, nome = x => x, cor: c = () => 'var(--azul)', total, 
 function barras(l, {campo, nome = x => x, cor: c = 'var(--azul)', total, texto, rot = '42%'}) {
   if (!l.length) return VAZIO;
   const m = Math.max(...l.map(x => x.v), 1);
-  return `<div class="barras" style="--rot:${rot};--txt:${Math.max(...l.map(x => texto(x).replace(/<[^>]+>/g, '').length)) * .54 + .6}em">${l.map(x => item(campo, x, `<span class="r">${e(nome(x.k))}</span><span class="v"><i style="width:calc((100% - var(--txt)) * ${Math.max(x.v, 0) / m});background:${c}"></i><span>${texto(x)}</span></span>`, dica(nome(x.k), [[total.nome, total.f(x)], ['Exames', nf(x.n)]]))).join('')}</div>`;
+  return `<div class="barras" style="--rot:${rot};--txt:${Math.max(...l.map(x => texto(x).replace(/<[^>]+>/g, '').length)) * .57 + .6}em">${l.map(x => item(campo, x, `<span class="r">${e(nome(x.k))}</span><span class="v"><i style="width:calc((100% - var(--txt)) * ${Math.max(x.v, 0) / m});background:${c}"></i><span>${texto(x)}</span></span>`, dica(nome(x.k), [[total.nome, total.f(x)], ['Exames', nf(x.n)]]))).join('')}</div>`;
 }
 const areas = {};
 function area(id, l, alta = '') { // l: [{x: rótulo, v, dica}]
@@ -149,7 +149,7 @@ ${quadro('g4', 'exame', 'Valor Total por Exame', colunas(exs.filter(x => x.k != 
 ${Object.keys(COR).map(x => {
     const l = L.filter(i => T.dic.exame[exame[i]] == x), lm = M.filter(i => T.dic.exame[exame[i]] == x);
     const tops = agrupar(T, l, 'procedimento', () => 1).slice(0, 5);
-    return quadro('g3', 'exame', x, (l.length ? barras(tops, {campo: 'procedimento', cor: COR[x], rot: '46%', texto: y => `${nf(y.v)} (${pc(y.v, l.length)})`, total: {nome: 'Do total de ' + x, f: y => pc(y.v, l.length, 1)}}) : VAZIO) +
+    return quadro('g3', 'exame', x, (l.length ? barras(tops, {campo: 'procedimento', cor: COR[x], rot: '50%', texto: y => `${nf(y.v)} (${pc(y.v, l.length)})`, total: {nome: 'Do total de ' + x, f: y => pc(y.v, l.length, 1)}}) : VAZIO) +
       `<p class="pe">Total: ${nf(l.length)} • Média: ${nf(div(l.length, distintos(l, data)))} • Previsão: ${nf(div(lm.length, distintos(lm, data)) * diasDoMes())}</p>`, `<p class="sub">Ticket Médio: ${rs(div(somar(l, v), l.length))}</p>`, COR[x]);
   }).join('')}
 ${tabela(T, L, [['data', 'Data', dt], ['unidade', 'Local', local], ['exame', 'Exame'], ['procedimento', 'Procedimento'], ['paciente', 'Paciente'], ['convenio', 'Convênio'], ['tipo', 'Tipo'], ['valor', 'Valor', x => rs(x, 2), true]], 'Atendimentos')}</div>`;
