@@ -12,6 +12,8 @@
 {% if erro %}<p class="faixa alerta" role="alert">{{ erro }}</p>{% endif %}
 <label for="usuario">E-mail<input id="usuario" name="usuario" type="email" autocomplete="username" autocapitalize="none" required value="{{ usuario }}"{% if not usuario %} autofocus{% endif %}></label>
 <label for="senha">Senha<input id="senha" name="senha" type="password" autocomplete="current-password" required{% if usuario %} autofocus{% endif %}></label>
+<label class="ver"><input type="checkbox" id="ver">Mostrar a senha</label>
 <button>Entrar</button>
 </form>
+<script src="entrar.js"></script>
 </body></html>
