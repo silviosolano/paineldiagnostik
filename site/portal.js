@@ -108,15 +108,28 @@ function rosca(l) {
   return `<div class="rosca"><svg viewBox="0 0 130 130" aria-hidden="true">${l.map(x => {const f = x.v / t * volta, s = `<circle cx="65" cy="65" r="${r}" fill="none" stroke="${C[x.k]}" stroke-width="26" stroke-dasharray="${f} ${volta - f}" stroke-dashoffset="${-ini}" transform="rotate(-90 65 65)" data-dica="${dica(x.k, [['Valor', rs(x.v, 2)], ['Atendimentos', nf(x.n)]])}"/>`; ini += f; return s}).join('')}</svg>
 <ul>${l.map(x => `<li><i style="background:${C[x.k]}"></i><b>${e(x.k)}</b><span>${rs(x.v)} (${pc(x.v, t)})</span></li>`).join('')}</ul></div>`;
 }
+let mostrada; // a tabela que está na tela, com todas as páginas dela
 function tabela(T, L, cols, titulo) { // cols: [campo, rótulo, formato, é valor?]
   const F = S[qual()], c = T.col[F.ord], s = F.cresce ? 1 : -1, l = [...L].sort((a, b) => s * (c[a] - c[b]) || b - a), ps = Math.max(1, Math.ceil(l.length / 50)), v = cols.find(x => x[3]);
   F.p = Math.min(F.p, ps);
   // nos textos, a ordem do dicionário é a dos caracteres; a posição por idioma põe os acentos no lugar
   if (T.dic[F.ord]) {const o = T.dic[F.ord].map((x, i) => [x, i]).sort((a, b) => a[0].localeCompare(b[0], 'pt-BR')), pos = []; o.forEach((x, i) => pos[x[1]] = i); pos[-1] = -1; l.sort((a, b) => s * (pos[c[a]] - pos[c[b]]) || b - a)}
-  return `<section class="quadro g12" id="tabela"><h2>${ic('tabela')}${titulo}</h2>${l.length ? `<div class="rol"><table class="stack"><thead><tr>${cols.map(([k, n, , num]) => `<th${num ? ' class="n"' : ''}${F.ord == k ? ` aria-sort="${F.cresce ? 'ascending' : 'descending'}"` : ''}><button data-ord="${k}">${n}${F.ord == k ? (F.cresce ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}</tr></thead>
+  mostrada = {T, l, cols, titulo};
+  const baixar = l.length ? `<span class="baixar"><button data-baixar="excel" title="Baixa todas as linhas dos filtros atuais">${ic('recebido')}Excel</button><button data-baixar="csv" title="Baixa todas as linhas dos filtros atuais">${ic('recebido')}CSV</button></span>` : '';
+  return `<section class="quadro g12" id="tabela"><div class="cab"><h2>${ic('tabela')}${titulo}</h2>${baixar}</div>${l.length ? `<div class="rol"><table class="stack"><thead><tr>${cols.map(([k, n, , num]) => `<th${num ? ' class="n"' : ''}${F.ord == k ? ` aria-sort="${F.cresce ? 'ascending' : 'descending'}"` : ''}><button data-ord="${k}">${n}${F.ord == k ? (F.cresce ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}</tr></thead>
 <tbody>${l.slice((F.p - 1) * 50, F.p * 50).map(i => `<tr>${cols.map(([k, n, f, num]) => {const x = T.dic[k] ? T.dic[k][T.col[k][i]] : T.col[k][i]; return `<td class="${num ? 'n' : f == dt ? 'd' : ''}" data-l="${n}">${k == 'exame' ? `<i class="ponto" style="background:${cor(x)}"></i>` : ''}${e(f ? f(x, i) : x)}</td>`}).join('')}</tr>`).join('')}</tbody>
 <tfoot><tr><td colspan="${cols.length - 1}">Total</td><td class="n">${rs(somar(l, i => v[4] ? v[4](i) : T.col[v[0]][i]), 2)}</td></tr></tfoot></table></div>
 <div class="pag"><button data-p="-1"${F.p < 2 ? ' disabled' : ''}>Anterior</button><span>Página ${nf(F.p)} de ${nf(ps)}, ${nf(l.length)} linhas</span><button data-p="1"${F.p >= ps ? ' disabled' : ''}>Próxima</button></div>` : VAZIO}</section>`;
+}
+
+async function baixar(formato, botao) {
+  const {T, l, cols, titulo} = mostrada, colunas = cols.map(([, n, f, num]) => [n, num ? 'valor' : f == dt ? 'data' : 'texto']);
+  const linhas = l.map(i => cols.map(([k, , f, num, conta]) => {
+    const x = T.dic[k] ? T.dic[k][T.col[k][i]] : T.col[k][i];
+    return num ? (conta ? conta(i) : x) : f && f != dt ? f(x, i) : x;
+  }));
+  botao.disabled = true;
+  try {await exportar[formato](`diagnostik-${qual()}-${hoje}`, colunas, linhas, titulo)} finally {botao.disabled = false}
 }
 
 /* páginas */
@@ -288,6 +301,7 @@ $('pagina').onclick = x => {
   if (!b) return;
   if (b.dataset.campo) {const {campo, valor} = b.dataset; F[campo] = F[campo].includes(valor) ? F[campo].filter(v => v != valor) : [...F[campo], valor]; F.p = 1; mostrar(`[data-campo="${campo}"][data-valor="${CSS.escape(valor)}"]`)}
   if (b.dataset.ord) {F.cresce = F.ord == b.dataset.ord ? !F.cresce : false; F.ord = b.dataset.ord; F.p = 1; conteudo(); document.querySelector(`[data-ord=${F.ord}]`).focus({preventScroll: true})}
+  if (b.dataset.baixar) baixar(b.dataset.baixar, b);
   if (b.dataset.p) {F.p += +b.dataset.p; conteudo(); $('tabela').scrollIntoView()}
 };
 addEventListener('hashchange', () => {if (D) {mostrar(); scrollTo(0, 0)}});
