@@ -11,9 +11,10 @@ NUMEROS = {"numero_paciente", "valor", "faturado", "produzido", "glosado", "recu
 
 
 def config():
-    c = configparser.ConfigParser()
+    c = configparser.ConfigParser(interpolation=None)
+    c.BOOLEAN_STATES = {"sim": True, "não": False, "nao": False}
     c.read_dict({"banco": {"dsn": ""}, "dados": {"desde": ""},
-                 "servidor": {"endereco": "127.0.0.1", "porta": "8050"}, "links": {"animati": ""}})
+                 "servidor": {"endereco": "127.0.0.1", "porta": "8050", "https": "não"}, "links": {"animati": ""}})
     c.read(AQUI / "config.ini", encoding="utf-8-sig")
     return c
 

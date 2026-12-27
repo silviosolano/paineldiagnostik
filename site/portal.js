@@ -22,10 +22,10 @@ const ICONE = {
   dinheiro: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.800"/><path d="M5.500 9.500v5M18.500 9.500v5"/>', media: '<path d="M4 18a8.500 8.500 0 1 1 16 0M12 15l4-5"/><circle cx="12" cy="15.500" r="1.500"/>',
   previsao: '<path d="M3 17l6-6 4 4 8-9M15 6h6v6"/>', recebido: '<path d="M12 3v11M7.500 10l4.500 4.500L16.500 10M4 15v4.500h16V15"/>', glosa: '<circle cx="12" cy="12" r="9"/><path d="M5.800 5.800l12.400 12.400"/>',
   perda: '<path d="M3 7l6 6 4-4 8 9M15 18h6v-6"/>', recuperado: '<path d="M4 12a8 8 0 1 0 2.500-5.800M4 4v5h5"/>', ticket: '<path d="M3 8V6h18v2.500a3.500 3.500 0 0 0 0 7V18H3v-2.500a3.500 3.500 0 0 0 0-7zM14 6v12"/>',
-  relogio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5.500l3.500 2"/>', tabela: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.500h18M3 14.800h18M9 4v16"/>', limpar: '<path d="M4 6.500h16M9.500 6.500V4h5v2.500M6 6.500l1 14h10l1-14M10 10.500v6M14 10.500v6"/>', status: '<circle cx="12" cy="12" r="9"/><path d="M8 12.300l2.800 2.800L16 9.500"/>'};
+  sair: '<path d="M14 4H5v16h9M10 12h11M17 8l4 4-4 4"/>', relogio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5.500l3.500 2"/>', tabela: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.500h18M3 14.800h18M9 4v16"/>', limpar: '<path d="M4 6.500h16M9.500 6.500V4h5v2.500M6 6.500l1 14h10l1-14M10 10.500v6M14 10.500v6"/>', status: '<circle cx="12" cy="12" r="9"/><path d="M8 12.300l2.800 2.800L16 9.500"/>'};
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONE[n]}</svg>`;
 
-let D, hoje, S, animati = ''; // dados, dia da última atualização, filtros de cada página e endereço do Animati
+let D, hoje, S, animati = '', usuario = ''; // dados, dia da última atualização, filtros de cada página endereço do Animati e quem entrou
 const PAG = {producao: ['Produção', producao], faturamento: ['Faturamento', faturamento]};
 const limpos = {
   producao: () => ({periodo: 'mes', de: '', ate: '', unidade: '', tipo: '', convenio: '', exame: '', procedimento: '', paciente: '', ord: 'data', cresce: false, p: 1}),
@@ -196,7 +196,8 @@ function filtros(pag) {
 function conteudo() {$('dica').hidden = true; const p = qual(); $('pagina').innerHTML = PAG[p][1](S[p]); desenhar()}
 function mostrar(foco) {
   const p = qual();
-  $('menu').innerHTML = Object.entries(PAG).map(([k, x]) => `<a href="#${k}"${k == p ? ' aria-current="page"' : ''}>${ic(k)}${x[0]}</a>`).join('') + (/^https:/.test(animati) ? `<a class="fora" href="${e(animati)}" target="_blank" rel="noopener">${ic('link')}Animati</a>` : '');
+  $('menu').innerHTML = Object.entries(PAG).map(([k, x]) => `<a href="#${k}"${k == p ? ' aria-current="page"' : ''}>${ic(k)}${x[0]}</a>`).join('') + (/^https:/.test(animati) ? `<a class="fora" href="${e(animati)}" target="_blank" rel="noopener">${ic('link')}Animati</a>` : '') +
+    (usuario ? `<form method="post" action="sair"><button class="fora" title="Você entrou como ${e(usuario)}">${ic('sair')}Sair</button></form>` : '');
   document.title = `${PAG[p][0]} | Painel de Resultados`;
   filtros(p); conteudo();
   if (foco) document.querySelector(foco)?.focus({preventScroll: true});
@@ -215,8 +216,10 @@ function iniciar(d) {
 }
 async function carregar() {
   try {
-    const est = await (await fetch('api/estado')).json();
-    animati = est.animati || '';
+    const re = await fetch('api/estado');
+    if (re.status == 401) {location.href = 'entrar'; return}
+    const est = await re.json();
+    animati = est.animati || ''; usuario = est.usuario || '';
     $('falha').hidden = !est.falha;
     if (est.falha) $('falha').textContent = `A atualização de ${new Date(est.falha).toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'})} falhou. Os números são da última que deu certo.`;
     if (D && est.atualizado == D.atualizado) return;
