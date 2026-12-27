@@ -22,7 +22,7 @@ const ICONE = {
   dinheiro: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.800"/><path d="M5.500 9.500v5M18.500 9.500v5"/>', media: '<path d="M4 18a8.500 8.500 0 1 1 16 0M12 15l4-5"/><circle cx="12" cy="15.500" r="1.500"/>',
   previsao: '<path d="M3 17l6-6 4 4 8-9M15 6h6v6"/>', recebido: '<path d="M12 3v11M7.500 10l4.500 4.500L16.500 10M4 15v4.500h16V15"/>', glosa: '<circle cx="12" cy="12" r="9"/><path d="M5.800 5.800l12.400 12.400"/>',
   perda: '<path d="M3 7l6 6 4-4 8 9M15 18h6v-6"/>', recuperado: '<path d="M4 12a8 8 0 1 0 2.500-5.800M4 4v5h5"/>', ticket: '<path d="M3 8V6h18v2.500a3.500 3.500 0 0 0 0 7V18H3v-2.500a3.500 3.500 0 0 0 0-7zM14 6v12"/>',
-  sair: '<path d="M14 4H5v16h9M10 12h11M17 8l4 4-4 4"/>', relogio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5.500l3.500 2"/>', tabela: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.500h18M3 14.800h18M9 4v16"/>', limpar: '<path d="M4 6.500h16M9.500 6.500V4h5v2.500M6 6.500l1 14h10l1-14M10 10.500v6M14 10.500v6"/>', status: '<circle cx="12" cy="12" r="9"/><path d="M8 12.300l2.800 2.800L16 9.500"/>'};
+  sair: '<path d="M14 4H5v16h9M10 12h11M17 8l4 4-4 4"/>', lua: '<path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/>', sol: '<circle cx="12" cy="12" r="4.200"/><path d="M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400"/>', relogio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5.500l3.500 2"/>', tabela: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.500h18M3 14.800h18M9 4v16"/>', limpar: '<path d="M4 6.500h16M9.500 6.500V4h5v2.500M6 6.500l1 14h10l1-14M10 10.500v6M14 10.500v6"/>', status: '<circle cx="12" cy="12" r="9"/><path d="M8 12.300l2.800 2.800L16 9.500"/>'};
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONE[n]}</svg>`;
 
 let D, hoje, S, animati = '', usuario = ''; // dados, dia da última atualização, filtros de cada página endereço do Animati e quem entrou
@@ -93,7 +93,7 @@ function desenhar() {
     s += `<path d="${linha}L${P.at(-1)[0]},${base}L${P[0][0]},${base}Z" fill="url(#g-${caixa.dataset.area})"/><path d="${linha}" fill="none" stroke="var(--acao)" stroke-width="2.5"/>`;
     l.forEach((q, i) => {
       const mostra = (l.length - 1 - i) % cada == 0, w = (W - esq - dir) / Math.max(l.length - 1, 1);
-      s += `<circle cx="${P[i][0]}" cy="${P[i][1]}" r="4" fill="#fff" stroke="var(--acao)" stroke-width="2"/>`;
+      s += `<circle cx="${P[i][0]}" cy="${P[i][1]}" r="4" fill="var(--card)" stroke="var(--acao)" stroke-width="2"/>`;
       if (mostra) s += (grade ? '' : `<text x="${P[i][0]}" y="${P[i][1] - 10}" text-anchor="middle">${rs(q.v)}</text>`) + `<text class="eixo" x="${P[i][0]}" y="${H - 6}" text-anchor="middle">${e(q.x)}</text>`;
       s += `<rect x="${P[i][0] - w / 2}" y="0" width="${w}" height="${base}" fill="transparent" tabindex="0" data-dica="${q.dica}"/>`;
     });
@@ -232,6 +232,15 @@ async function carregar() {
     if (D) {$('falha').textContent = 'O portal não respondeu à última checagem. Os números podem estar atrasados.'; $('falha').hidden = false} else $('pagina').innerHTML = `<p>${e(t)}</p>`;
   }
 }
+function tema(escuro) {
+  document.documentElement.dataset.tema = escuro ? 'escuro' : '';
+  $('tema').innerHTML = ic(escuro ? 'sol' : 'lua');
+  $('tema').title = escuro ? 'Mudar para a versão clara' : 'Mudar para a versão escura';
+  $('tema').setAttribute('aria-label', $('tema').title);
+}
+const escuro = () => document.documentElement.dataset.tema == 'escuro';
+$('tema').onclick = () => {tema(!escuro()); try {localStorage.setItem('tema', escuro() ? 'escuro' : '')} catch {}};
+tema(escuro());
 $('filtros').onsubmit = x => x.preventDefault();
 $('filtros').onchange = x => {const f = x.target.dataset.f; if (!f || f == 'paciente') return; const F = S[qual()]; F[f] = x.target.value; F.p = 1; mostrar('#f-' + f)};
 let espera;
