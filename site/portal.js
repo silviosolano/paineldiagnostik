@@ -126,7 +126,8 @@ function tabela(T, L, cols, titulo) { // cols: [campo, rótulo, formato, é valo
   // nos textos, a ordem do dicionário é a dos caracteres; a posição por idioma põe os acentos no lugar
   if (T.dic[F.ord]) {const o = T.dic[F.ord].map((x, i) => [x, i]).sort((a, b) => a[0].localeCompare(b[0], 'pt-BR')), pos = []; o.forEach((x, i) => pos[x[1]] = i); pos[-1] = -1; l.sort((a, b) => s * (pos[c[a]] - pos[c[b]]) || b - a)}
   mostrada = {T, l, cols, titulo};
-  const baixar = l.length ? `<span class="baixar"><button data-baixar="excel" title="Baixa todas as linhas dos filtros atuais">${ic('recebido')}Excel</button><button data-baixar="csv" title="Baixa todas as linhas dos filtros atuais">${ic('recebido')}CSV</button></span>` : '';
+  const baixar = l.length ? `<div class="campo baixar"><button type="button" class="abre" aria-expanded="false" title="Baixa todas as linhas dos filtros atuais">${ic('recebido')}Baixar</button>
+<div class="lista" role="group" aria-label="Formato do arquivo" hidden>${[['excel', 'Excel'], ['csv', 'CSV'], ['pdf', 'PDF']].map(([k, n]) => `<button type="button" data-baixar="${k}">${n}</button>`).join('')}</div></div>` : '';
   return `<section class="quadro g12" id="tabela"><div class="cab"><h2>${ic('tabela')}${titulo}</h2>${baixar}</div>${l.length ? `<div class="rol"><table class="stack"><thead><tr>${cols.map(([k, n, , num]) => `<th${num ? ' class="n"' : ''}${F.ord == k ? ` aria-sort="${F.cresce ? 'ascending' : 'descending'}"` : ''}><button data-ord="${k}">${n}${F.ord == k ? (F.cresce ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}</tr></thead>
 <tbody>${l.slice((F.p - 1) * 50, F.p * 50).map(i => `<tr>${cols.map(([k, n, f, num]) => {const x = T.dic[k] ? T.dic[k][T.col[k][i]] : T.col[k][i]; return `<td class="${num ? 'n' : f == dt ? 'd' : ''}" data-l="${n}">${k == 'exame' ? `<i class="ponto" style="background:${cor(x)}"></i>` : ''}${e(f ? f(x, i) : x)}</td>`}).join('')}</tr>`).join('')}</tbody>
 <tfoot><tr><td colspan="${cols.length - 1}">Total</td><td class="n">${rs(somar(l, i => v[4] ? v[4](i) : T.col[v[0]][i]), 2)}</td></tr></tfoot></table></div>
@@ -139,8 +140,18 @@ async function baixar(formato, botao) {
     const x = T.dic[k] ? T.dic[k][T.col[k][i]] : T.col[k][i];
     return num ? (conta ? conta(i) : x) : f && f != dt ? f(x, i) : x;
   }));
-  botao.disabled = true;
-  try {await exportar[formato](`diagnostik-${qual()}-${hoje}`, colunas, linhas, titulo)} finally {botao.disabled = false}
+  const nomeCampo = {unidade: 'Local', tipo: 'Tipo', faturado: 'Status', convenio: 'Convênio', exame: 'Exame', procedimento: 'Procedimento'}, F = S[qual()], v = colunas.findIndex(x => x[1] == 'valor');
+  const usados = Object.entries(nomeCampo).filter(([k]) => F[k]?.length).map(([k, n]) => `${n}: ${F[k].map(nomes[k]).join(', ')}`);
+  if (F.envio?.length) usados.unshift(`Mês de envio: ${F.envio.map(nomes.envio).join(', ')}`);
+  if (F.paciente.trim()) usados.push(`Paciente: ${F.paciente.trim()}`);
+  const hora = d => new Date(d).toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'});
+  const extra = {detalhes: [$('selecao').textContent, ...usados.length ? [`Filtros: ${usados.join('; ')}`] : []], rodape: `Dados atualizados em ${hora(D.atualizado)}${D.demo ? ' · Demonstração com dados fictícios' : ''}`, total: linhas.reduce((a, l) => a + l[v], 0)};
+  const abre = botao.closest('.campo').querySelector('.abre'), antes = abre.innerHTML;
+  fechar(); abre.focus({preventScroll: true}); abre.disabled = true; abre.textContent = 'Preparando…';
+  await new Promise(ok => setTimeout(ok, 30)); // deixa a tela mostrar o aviso antes da conta pesada
+  try {await exportar[formato](`diagnostik-${qual()}-${hoje}`, colunas, linhas, formato == 'pdf' ? `${PAG[qual()][0]}: ${titulo}` : titulo, extra); abre.innerHTML = antes}
+  catch {abre.textContent = 'Não deu certo. Tente de novo'; setTimeout(() => {abre.innerHTML = antes}, 5000)}
+  finally {abre.disabled = false}
 }
 
 /* páginas */
@@ -323,17 +334,18 @@ $('filtros').oninput = x => {
   if (x.target.dataset.dia) digitar(x.target);
   if (x.target.className == 'busca') {const q = simples(x.target.value); for (const l of x.target.nextElementSibling.children) l.hidden = !simples(l.textContent).includes(q)}
   if (x.target.id == 'f-paciente') {const F = S[qual()]; F.paciente = x.target.value; F.p = 1; clearTimeout(espera); espera = setTimeout(conteudo, 250)}};
+function abrir(b) {
+  const l = b.nextElementSibling;
+  l.hidden = !l.hidden; b.setAttribute('aria-expanded', !l.hidden); l.classList.remove('dir');
+  if (!l.hidden && l.getBoundingClientRect().right > document.documentElement.clientWidth - 8) l.classList.add('dir');
+}
 $('filtros').onclick = x => {
   const b = x.target.closest('button');
   if (!b) return;
   if (b.id == 'limpar') {const p = qual(); S[p] = limpos[p](); mostrar('#limpar')}
   if (b.dataset.cal) {const c = b.parentNode.querySelector('.nativo'); try {c.showPicker()} catch {c.previousElementSibling.previousElementSibling.focus()}}
   if (b.dataset.zera) {const k = b.dataset.zera, F = S[qual()]; F[k] = []; F.p = 1; for (const c of b.parentNode.querySelectorAll('[type=checkbox]')) c.checked = false; rotular(k); conteudo()}
-  if (b.classList.contains('abre')) {
-    const l = b.nextElementSibling;
-    l.hidden = !l.hidden; b.setAttribute('aria-expanded', !l.hidden); l.classList.remove('dir');
-    if (!l.hidden && l.getBoundingClientRect().right > document.documentElement.clientWidth - 8) l.classList.add('dir');
-  }
+  if (b.classList.contains('abre')) abrir(b);
 };
 document.addEventListener('pointerdown', x => fechar(x.target.closest?.('.campo')?.querySelector('.lista')));
 document.addEventListener('focusin', x => fechar(x.target.closest?.('.campo')?.querySelector('.lista')));
@@ -343,6 +355,7 @@ $('pagina').onclick = x => {
   if (!b) return;
   if (b.dataset.campo) {const {campo, valor} = b.dataset; F[campo] = F[campo].includes(valor) ? F[campo].filter(v => v != valor) : [...F[campo], valor]; F.p = 1; mostrar(`[data-campo="${campo}"][data-valor="${CSS.escape(valor)}"]`)}
   if (b.dataset.ord) {F.cresce = F.ord == b.dataset.ord ? !F.cresce : false; F.ord = b.dataset.ord; F.p = 1; conteudo(); document.querySelector(`[data-ord=${F.ord}]`).focus({preventScroll: true})}
+  if (b.classList.contains('abre')) abrir(b);
   if (b.dataset.baixar) baixar(b.dataset.baixar, b);
   if (b.dataset.p) {F.p += +b.dataset.p; conteudo(); $('tabela').scrollIntoView()}
 };

@@ -1,4 +1,4 @@
-// Baixa uma tabela em CSV ou Excel. O arquivo é montado no navegador; nada passa por outro site.
+// Baixa uma tabela em Excel, CSV ou PDF. O arquivo é montado no navegador; nada passa por outro site.
 // colunas: [[título, tipo]], com tipo 'texto', 'data' (AAAA-MM-DD) ou 'valor'; linhas: listas na mesma ordem.
 const exportar = (() => {
   const baixar = (partes, tipo, nome) => {
@@ -64,5 +64,109 @@ const exportar = (() => {
       ['xl/worksheets/sheet1.xml', `${cab}<worksheet xmlns="${M}spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${larguras.map((l, i) => `<col min="${i + 1}" max="${i + 1}" width="${l}" customWidth="1"/>`).join('')}</cols><sheetData><row>${colunas.map(c => texto(c[0], ' s="1"')).join('')}</row>${linhas.map(l => `<row>${l.map((v, i) => celula(v, colunas[i][1])).join('')}</row>`).join('')}</sheetData><autoFilter ref="A1:${ultima}"/></worksheet>`]]);
     baixar(partes, T + 'sheet', nome + '.xlsx');
   }
-  return {csv, excel};
+  // PDF em A4 deitado, com a letra do portal. O texto longo quebra de linha, para nada ficar cortado.
+  const WIN = new Map([...'€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ'].map((c, i) => [c, [128, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 142, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 158, 159][i]]));
+  const codigos = t => {
+    const r = [];
+    for (const c of String(t).normalize('NFC')) {
+      const n = c.codePointAt(0), b = c.normalize('NFD').charCodeAt(0);
+      r.push(n > 31 && n < 127 || n > 159 && n < 256 ? n : WIN.get(c) ?? (n < 32 ? 32 : b > 31 && b < 127 ? b : 63));
+    }
+    return r;
+  };
+  let fontes;
+  async function pdf(nome, colunas, linhas, titulo, {detalhes, rodape, total}) {
+    fontes ||= await fetch('fontes/pdf.json').then(r => {if (!r.ok) throw Error('fonte'); return r.json()});
+    const logo = new Image(); logo.src = 'logo.png'; await logo.decode();
+    const L = 841.89, A = 595.28, M = 32, util = L - 2 * M, CORPO = 8, LINHA = 10.5, FOLGA = 5;
+    const larg = (t, f, tam) => codigos(t).reduce((a, c) => a + fontes[f].larguras[c - 32], 0) * tam / 1000;
+    const reais = new Intl.NumberFormat('pt-BR', {style: 'currency', currency: 'BRL'});
+    const texto = (v, tipo) => v == null || v === '' ? '' : tipo == 'valor' ? reais.format(v) : tipo == 'data' ? v.split('-').reverse().join('/') : String(v);
+    const medidas = new Map, medir = t => {let m = medidas.get(t); if (m == null) medidas.set(t, m = larg(t, 'comum', CORPO)); return m};
+    const quebrar = (t, max, f, tam) => { // devolve as linhas do texto que cabem na largura
+      const r = []; let atual = '';
+      for (let p of String(t).split(/\s+/)) {
+        const junto = atual ? atual + ' ' + p : p;
+        if (larg(junto, f, tam) <= max) {atual = junto; continue}
+        if (atual) r.push(atual);
+        while (larg(p, f, tam) > max && p.length > 1) {let n = p.length - 1; while (n > 1 && larg(p.slice(0, n), f, tam) > max) n--; r.push(p.slice(0, n)); p = p.slice(n)}
+        atual = p;
+      }
+      return [...r, atual];
+    };
+    // Largura das colunas: a do maior conteúdo; se a soma não couber, só as mais largas encolhem.
+    const quer = colunas.map(([t, tipo], i) => Math.max(larg(t, 'forte', CORPO), tipo == 'valor' ? larg(reais.format(total), 'forte', CORPO) : 0, linhas.reduce((m, l) => Math.max(m, medir(texto(l[i], tipo))), 0)) + 2 * FOLGA + .5);
+    let teto = Math.max(...quer);
+    while (quer.reduce((a, x) => a + Math.min(x, teto), 0) > util) teto -= 2;
+    const cols = quer.map(x => Math.min(x, teto)), sobra = (util - cols.reduce((a, x) => a + x, 0)) / cols.length, X = [M];
+    cols.forEach((x, i) => {cols[i] = x + sobra; X.push(X[i] + x + sobra)});
+
+    const n = v => +v.toFixed(2), esc = t => codigos(t).map(c => c == 40 || c == 41 || c == 92 ? '\\' + String.fromCharCode(c) : c > 126 ? '\\' + c.toString(8) : String.fromCharCode(c)).join('');
+    const escrever = (t, x, y, tam, f = 'comum', cor = '.13 .16 .18') => `BT /${f == 'forte' ? 'F2' : 'F1'} ${tam} Tf ${cor} rg ${n(x)} ${n(A - y)} Td (${esc(t)}) Tj ET\n`;
+    const bloco = (x, y, w, h, cor) => `${cor} rg ${n(x)} ${n(A - y - h)} ${n(w)} ${n(h)} re f\n`;
+    const paginas = [], FIM = A - 40;
+    let s = '', y = 0, listra = 0;
+    const cabecalho = () => {
+      s += bloco(M, y, util, 20, '.059 .255 .322');
+      colunas.forEach(([t, tipo], i) => {s += escrever(t, tipo == 'valor' ? X[i + 1] - FOLGA - larg(t, 'forte', CORPO) : X[i] + FOLGA, y + 13, CORPO, 'forte', '1 1 1')});
+      y += 20; listra = 0;
+    };
+    const virar = () => {paginas.push(s); s = ''; y = M; cabecalho()};
+    const aLogo = 32, lLogo = aLogo * logo.naturalWidth / logo.naturalHeight;
+    s += `q ${n(lLogo)} 0 0 ${aLogo} ${n(L - M - lLogo)} ${n(A - M - aLogo)} cm /Im Do Q\n` + escrever(titulo, M, M + 15, 17, 'forte');
+    y = M + 31;
+    for (const d of detalhes) for (const l of quebrar(d, util - lLogo - 24, 'comum', 9)) {s += escrever(l, M, y, 9, 'comum', '.35 .4 .43'); y += 12.5}
+    y = Math.max(y, M + aLogo + 6) + 2;
+    cabecalho();
+    const guardadas = new Map;
+    linhas.forEach(l => {
+      let alt = 1;
+      const cel = l.map((v, i) => {
+        const t = texto(v, colunas[i][1]);
+        if (medir(t) <= cols[i] - 2 * FOLGA) return [t];
+        const k = i + '|' + t; let q = guardadas.get(k);
+        if (!q) guardadas.set(k, q = quebrar(t, cols[i] - 2 * FOLGA, 'comum', CORPO));
+        alt = Math.max(alt, q.length); return q;
+      }), h = alt * LINHA + 5;
+      if (y + h > FIM) virar();
+      if (listra++ % 2) s += bloco(M, y, util, h, '.945 .965 .973');
+      cel.forEach((q, i) => q.forEach((t, k) => {if (t) s += escrever(t, colunas[i][1] == 'valor' ? X[i + 1] - FOLGA - medir(t) : X[i] + FOLGA, y + 10.5 + k * LINHA, CORPO)}));
+      y += h;
+    });
+    if (y + 20 > FIM) virar();
+    const soma = reais.format(total);
+    s += bloco(M, y, util, .8, '.059 .255 .322') + escrever(`Total (${linhas.length.toLocaleString('pt-BR')} linha${linhas.length == 1 ? '' : 's'})`, M + FOLGA, y + 14, CORPO, 'forte') + escrever(soma, L - M - FOLGA - larg(soma, 'forte', CORPO), y + 14, CORPO, 'forte');
+    paginas.push(s);
+
+    // a logo vai em JPEG sobre branco, que o PDF aceita sem conversão
+    const tela = document.createElement('canvas'), g = tela.getContext('2d');
+    tela.width = logo.naturalWidth; tela.height = logo.naturalHeight; g.fillStyle = '#fff'; g.fillRect(0, 0, tela.width, tela.height); g.drawImage(logo, 0, 0);
+    const bin = b => Uint8Array.from(atob(b), c => c.charCodeAt(0)), jpeg = bin(tela.toDataURL('image/jpeg', .95).split(',')[1]);
+    const enxuto = async b => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+    const partes = [], onde = []; let pos = 0;
+    const por = p => {const b = typeof p == 'string' ? Uint8Array.from(p, c => c.charCodeAt(0)) : p; partes.push(b); pos += b.length};
+    const objeto = (i, dic, dados) => {onde[i] = pos; por(`${i} 0 obj\n`); if (dados) {por(`<<${dic}/Length ${dados.length}>>\nstream\n`); por(dados); por('\nendstream')} else por(`<<${dic}>>`); por('\nendobj\n')};
+    const P0 = 11;
+    por('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n');
+    objeto(1, '/Type/Catalog/Pages 2 0 R/Lang(pt-BR)/ViewerPreferences<</DisplayDocTitle true>>');
+    objeto(2, `/Type/Pages/Count ${paginas.length}/Kids[${paginas.map((_, i) => `${P0 + 2 * i} 0 R`).join(' ')}]`);
+    objeto(3, `/Title(${esc(titulo)})/Producer(Painel de Resultados)`);
+    objeto(4, `/Type/XObject/Subtype/Image/Width ${tela.width}/Height ${tela.height}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode`, jpeg);
+    for (const [i, f, nomeF] of [[5, fontes.comum, 'DIAGNA+InterTight-Regular'], [8, fontes.forte, 'DIAGNB+InterTight-SemiBold']]) {
+      const ttf = bin(f.ttf);
+      objeto(i, `/Type/Font/Subtype/TrueType/BaseFont/${nomeF}/Encoding/WinAnsiEncoding/FirstChar 32/LastChar 255/Widths[${f.larguras.join(' ')}]/FontDescriptor ${i + 1} 0 R`);
+      objeto(i + 1, `/Type/FontDescriptor/FontName/${nomeF}/Flags 32/FontBBox[${f.caixa.join(' ')}]/ItalicAngle 0/Ascent ${f.sobe}/Descent ${f.desce}/CapHeight 730/StemV ${i == 5 ? 80 : 120}/FontFile2 ${i + 2} 0 R`);
+      objeto(i + 2, `/Filter/FlateDecode/Length1 ${ttf.length}`, await enxuto(ttf));
+    }
+    for (let i = 0; i < paginas.length; i++) {
+      const num = `Página ${(i + 1).toLocaleString('pt-BR')} de ${paginas.length.toLocaleString('pt-BR')}`, cinza = '.35 .4 .43';
+      const pe = escrever(rodape, M, A - 22, 7.5, 'comum', cinza) + escrever(num, L - M - larg(num, 'comum', 7.5), A - 22, 7.5, 'comum', cinza);
+      objeto(P0 + 2 * i, `/Type/Page/Parent 2 0 R/MediaBox[0 0 ${L} ${A}]/Resources<</Font<</F1 5 0 R/F2 8 0 R>>/XObject<</Im 4 0 R>>>>/Contents ${P0 + 2 * i + 1} 0 R`);
+      objeto(P0 + 2 * i + 1, '/Filter/FlateDecode', await enxuto(paginas[i] + pe));
+    }
+    const xref = pos, q = P0 + 2 * paginas.length;
+    por(`xref\n0 ${q}\n0000000000 65535 f \n${onde.slice(1).map(o => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<</Size ${q}/Root 1 0 R/Info 3 0 R>>\nstartxref\n${xref}\n%%EOF\n`);
+    baixar(partes, 'application/pdf', nome + '.pdf');
+  }
+  return {csv, excel, pdf};
 })();
